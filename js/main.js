@@ -2,12 +2,15 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=3';
-import { FighterLibrary, KINDS, KIND_ORDER, makePortraits } from './fighters.js?v=3';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=3';
-import { Setup, plural } from './setup.js?v=3';
-import { BattleView } from './battle-view.js?v=3';
-import { Meet } from './meet.js?v=3';
+import { buildBattlefield } from './battlefield.js?v=4';
+import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, makePortraits } from './fighters.js?v=4';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=4';
+import { Setup, plural } from './setup.js?v=4';
+import { BattleView } from './battle-view.js?v=4';
+import { Meet } from './meet.js?v=4';
+import { Quality } from './quality.js?v=4';
+import { Sound } from './sound.js?v=4';
+import { Confetti } from './effects.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -64,19 +67,25 @@ function loadFailed(err) {
 const lib = new FighterLibrary(manager);
 const loading = Promise.all([lib.load('models/'), document.fonts.load('40px "Luckiest Guy"')]);
 const field = buildBattlefield(renderer, scene);
+const sound = new Sound();
+const confetti = new Confetti(scene);
 
 // ---- the screens --------------------------------------------------------
 let screen = 'loading';     // 'setup', 'battle', 'meet'
-let setup, view, meet;
+let setup, view, meet, quality;
 let battle = null;
 let lastPlacements = null;
 let speed = 1;
 let winTimer = 0;            // counts down to showing the winner panel
+let countdown = 0;           // seconds of "3, 2, 1" left before the fighters start
+let shownCount = '';
 
 const show = (id, on) => { $(id).hidden = !on; };
 
 function goSetup() {
   if (meet) meet.exit();
+  confetti.stop();
+  show('countdown', false);
   if (view) view.clear();
   battle = null;
   screen = 'setup';
@@ -93,6 +102,9 @@ function startBattle(placements) {
   view.start(battle);
   screen = 'battle';
   winTimer = 0;
+  confetti.stop();
+  countdown = 3;
+  shownCount = '';
   setSpeed(1);
   setView(0, 46, 50, new THREE.Vector3(0, 0, 6));
   show('setupUI', false); show('battleUI', true); show('winUI', false); show('meetUI', false);
@@ -150,6 +162,11 @@ function showWinner() {
     title.textContent = `${name} team wins!`;
     const left = battle.alive(w);
     $('winText').textContent = `Still standing: ${listSurvivors(w)}` + (left === 1 ? '. Just one left!' : '.');
+    sound.play('fanfare');
+    // confetti over the winners
+    let x = 0, z = 0, n = 0;
+    for (const u of battle.units) if (u.alive && u.team === w) { x += u.x; z += u.z; n++; }
+    confetti.start([TEAMS[w].ring, TEAMS[w].color, '#ffd75e', '#ffffff'], { x: x / n, z: z / n });
   }
   show('winUI', true);
 }
@@ -209,14 +226,39 @@ window.addEventListener('keydown', (e) => {
 const clock = new THREE.Clock();
 let frames = 0, fpsTime = 0;
 const STEP = 1 / 30;
+const camRight = new THREE.Vector3();
 
 function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  frame(clock.getDelta());
+  requestAnimationFrame(tick);
+}
+
+/** One frame of the game: rawDt is the real time since the last frame, in seconds. */
+function frame(rawDt) {
+  const dt = Math.min(rawDt, 0.05);
+  if (quality && (screen === 'battle' || screen === 'setup')) quality.frame(rawDt);
   const t = clock.elapsedTime;
   controls.update();
 
   if (screen === 'setup') {
     setup.update(dt);
+  } else if (screen === 'battle' && countdown > 0) {
+    // "3, 2, 1, Fight!" before the battle starts
+    countdown -= dt;
+    const text = countdown > 2 ? '3' : countdown > 1 ? '2' : countdown > 0 ? '1' : 'Fight!';
+    if (text !== shownCount) {
+      shownCount = text;
+      const el = $('countdown');
+      el.textContent = text;
+      el.hidden = false;
+      el.classList.remove('pop');
+      void el.offsetWidth;   // restart the pop animation
+      el.classList.add('pop');
+      sound.play(text === 'Fight!' ? 'horn' : 'beep');
+      if (text === 'Fight!') setTimeout(() => { if ($('countdown').textContent === 'Fight!') show('countdown', false); }, 900);
+    }
+    view.update(0);   // the battle hasn't started: keep everyone in place, just breathing
+    for (const f of view.fighters.values()) f.update(dt);
   } else if (screen === 'battle') {
     const simDt = dt * speed;
     // run the rules in small steps so fast speeds stay fair
@@ -236,7 +278,10 @@ function tick() {
     meet.update(dt);
   }
 
+  confetti.update(dt);
   field.update(t);
+  // the sound "ears" are at the camera
+  sound.listener = { x: camera.position.x, y: camera.position.y, z: camera.position.z, right: camRight.setFromMatrixColumn(camera.matrixWorld, 0) };
   renderer.render(scene, camera);
 
   frames++;
@@ -245,7 +290,6 @@ function tick() {
     $('fps').textContent = `${Math.round(frames / fpsTime)} frames a second`;
     frames = 0; fpsTime = 0;
   }
-  requestAnimationFrame(tick);
 }
 
 // ---- start ------------------------------------------------------------------
@@ -255,7 +299,18 @@ loading
     const portraits = makePortraits(renderer, lib, scene.environment);
     setup = new Setup({ scene, camera, canvas, lib, controls, tip: $('cursorTip'), onChange: updateSetupCounts });
     view = new BattleView(scene, lib);
+    view.camera = camera;
+    view.sound = sound;
+    setup.sound = sound;
+    const markSound = () => { $('soundBtn').textContent = sound.on ? 'Sound: on' : 'Sound: off'; };
+    markSound();
+    $('soundBtn').addEventListener('click', () => { sound.start(); sound.toggle(); markSound(); });
+    quality = new Quality({ renderer, scene, field, lib });
+    quality.onChange = () => { $('gfxBtn').textContent = quality.label(); };
+    quality.onChange();
+    $('gfxBtn').addEventListener('click', () => quality.cycle());
     meet = new Meet(scene, camera, lib, $('labels'));
+    meet.sound = sound;
     buildKindButtons(portraits);
     markTools();
     $('barFill').style.width = '100%';
@@ -266,7 +321,7 @@ loading
     await new Promise((r) => setTimeout(r, wait));
     $('hud').hidden = false;
     $('loading').classList.add('gone');
-    window.__war = { scene, camera, controls, lib, renderer, setup, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed };
+    window.__war = { frame, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed };
     requestAnimationFrame(tick);
   })
   .catch(loadFailed);

@@ -6,7 +6,7 @@
 <title>Isaacs war simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke-linecap='round' stroke-width='3'%3E%3Cline x1='6' y1='6' x2='24' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='26' y1='6' x2='8' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='19' y1='27' x2='27' y2='19' stroke='%23b8862b'/%3E%3Cline x1='13' y1='27' x2='5' y2='19' stroke='%23b8862b'/%3E%3C/g%3E%3C/svg%3E">
 <!-- Raise ?v= on the file links whenever the game is published, so browsers fetch matching new files. -->
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -36,9 +36,13 @@
   <div class="topbar">
     <span class="brand">Isaacs war simulator</span>
     <button id="meetBtn" class="pill">Meet the fighters</button>
+    <span class="spacer"></span>
+    <button id="soundBtn" class="pill" title="Turn the sound on or off">Sound: on</button>
+    <button id="gfxBtn" class="pill" title="Lower graphics run faster on slow computers">Graphics: auto</button>
     <span id="fps" class="fps"></span>
   </div>
   <div id="labels"></div>
+  <div id="countdown" class="countdown" hidden></div>
 
   <!-- team setup -->
   <section id="setupUI">
@@ -113,6 +117,6 @@
   </section>
 </div>
 
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

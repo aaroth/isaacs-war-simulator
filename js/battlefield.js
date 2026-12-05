@@ -286,8 +286,11 @@ export function buildBattlefield(renderer, scene) {
   scene.add(makeTrees(420));
   scene.add(makeRocks(90));
 
+  grass.userData.full = grass.count;
   return {
     update(time) { grass.userData.uniforms.uTime.value = time; },
     light,
+    /** share: 0..1 of the grass tufts to draw */
+    setGrass(share) { grass.count = Math.round(grass.userData.full * share); },
   };
 }

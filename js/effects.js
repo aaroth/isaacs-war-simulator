@@ -1,6 +1,6 @@
 // Things that fly and flash: arrows, hit sparks, and health bars over the fighters' heads.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=3';
+import { heightAt } from './battlefield.js?v=4';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const GRAVITY = 14;
@@ -148,6 +148,38 @@ export class Sparks {
   }
 }
 
+/** Team rings under every fighter in a big army, all drawn together in one go. */
+export class RingField {
+  constructor(scene, max = 220) {
+    const geo = new THREE.RingGeometry(0.62, 0.78, 32).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+    this.mesh.count = 0;
+    this.mesh.renderOrder = 1;
+    this.mesh.frustumCulled = false;
+    this.max = max;
+    this.m = new THREE.Matrix4();
+    scene.add(this.mesh);
+  }
+
+  /** list: [{ x, y, z, color: THREE.Color }] */
+  set(list) {
+    const n = Math.min(list.length, this.max);
+    for (let i = 0; i < n; i++) {
+      const r = list[i];
+      this.m.makeTranslation(r.x, r.y + 0.04, r.z);
+      this.mesh.setMatrixAt(i, this.m);
+      this.mesh.setColorAt(i, r.color);
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  hide() { this.mesh.count = 0; }
+}
+
 /** Health bars for every fighter, drawn all together in one go. */
 export class HealthBars {
   constructor(scene, max = 220) {
@@ -205,4 +237,118 @@ export class HealthBars {
   }
 
   hide() { this.mesh.geometry.instanceCount = 0; }
+}
+
+/** Little clouds of dust when fighters fall, jump back or get up. */
+export class Dust {
+  constructor(scene, size = 32) {
+    this.items = [];
+    const tex = sparkTexture();
+    for (let i = 0; i < size; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: '#c2ad86', transparent: true, depthWrite: false }));
+      s.visible = false;
+      scene.add(s);
+      this.items.push({ s, life: 0, max: 1, size: 1, rise: 0 });
+    }
+    this.next = 0;
+  }
+
+  puff(x, y, z, size = 1.6, time = 0.8, count = 3) {
+    for (let k = 0; k < count; k++) {
+      const it = this.items[this.next];
+      this.next = (this.next + 1) % this.items.length;
+      it.s.position.set(x + (Math.random() - 0.5) * size * 0.6, y + 0.25, z + (Math.random() - 0.5) * size * 0.6);
+      it.s.visible = true;
+      it.life = 0;
+      it.max = time * (0.8 + Math.random() * 0.4);
+      it.size = size * (0.7 + Math.random() * 0.5);
+      it.rise = 0.4 + Math.random() * 0.4;
+    }
+  }
+
+  clear() { for (const it of this.items) it.s.visible = false; }
+
+  update(dt) {
+    for (const it of this.items) {
+      if (!it.s.visible) continue;
+      it.life += dt;
+      const k = it.life / it.max;
+      if (k >= 1) { it.s.visible = false; continue; }
+      it.s.scale.setScalar(it.size * (0.5 + k));
+      it.s.position.y += it.rise * dt;
+      it.s.material.opacity = 0.55 * (1 - k);
+    }
+  }
+}
+
+/** Confetti in the winning team's colours, raining down over the winners. */
+export class Confetti {
+  constructor(scene, count = 360) {
+    const geo = new THREE.PlaneGeometry(0.26, 0.16);
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false });
+    this.mesh = new THREE.InstancedMesh(geo, mat, count);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+    this.count = count;
+    this.bits = [];
+    this.active = false;
+    this.m = new THREE.Matrix4();
+    this.q = new THREE.Quaternion();
+    this.e = new THREE.Euler();
+    this.s = new THREE.Vector3(1, 1, 1);
+    this.p = new THREE.Vector3();
+  }
+
+  /** colors: list of css colours; around: { x, z } the middle of the winners. */
+  start(colors, around) {
+    const cols = colors.map((c) => new THREE.Color(c));
+    this.center = around;
+    this.time = 0;
+    this.bits = [];
+    for (let i = 0; i < this.count; i++) {
+      const b = { color: cols[i % cols.length] };
+      this.spawn(b, true);
+      this.mesh.setColorAt(i, b.color);
+      this.bits.push(b);
+    }
+    this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.count = this.count;
+    this.active = true;
+  }
+
+  spawn(b, first) {
+    const r = Math.sqrt(Math.random()) * 20, a = Math.random() * Math.PI * 2;
+    b.x = this.center.x + Math.cos(a) * r;
+    b.z = this.center.z + Math.sin(a) * r;
+    b.y = first ? 6 + Math.random() * 20 : 18 + Math.random() * 6;
+    b.fall = 2 + Math.random() * 1.6;
+    b.sway = Math.random() * 6.28;
+    b.spin = new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    b.rot = new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+  }
+
+  stop() { this.active = false; this.mesh.count = 0; }
+
+  update(dt) {
+    if (!this.active) return;
+    this.time += dt;
+    for (let i = 0; i < this.bits.length; i++) {
+      const b = this.bits[i];
+      b.y -= b.fall * dt;
+      b.sway += dt * 2.5;
+      b.rot.addScaledVector(b.spin, dt);
+      const ground = heightAt(b.x, b.z) + 0.05;
+      if (b.y < ground) {
+        if (this.time < 7) this.spawn(b, false);
+        else { b.y = ground; b.spin.set(0, 0, 0); b.rot.x = Math.PI / 2; }
+      }
+      this.p.set(b.x + Math.sin(b.sway) * 0.4, b.y, b.z + Math.cos(b.sway * 0.7) * 0.3);
+      this.q.setFromEuler(this.e.set(b.rot.x, b.rot.y, b.rot.z));
+      this.m.compose(this.p, this.q, this.s);
+      this.mesh.setMatrixAt(i, this.m);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
 }

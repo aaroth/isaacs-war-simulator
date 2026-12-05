@@ -85,7 +85,7 @@ b.red { color: #ff8a7d; } b.blue { color: #8fb8ff; }
 .pill { pointer-events: auto; font: 600 14px/1 system-ui, sans-serif; color: var(--text); background: var(--panel);
   border: 2px solid rgba(243, 193, 75, 0.45); border-radius: 999px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
 .pill:hover { border-color: var(--gold); }
-@media (max-width: 640px) { .pill { display: none; } }
+@media (max-width: 640px) { #meetBtn, .fps { display: none; } .brand { font-size: 20px; } .topbar .pill { font-size: 12px; padding: 6px 9px; } }
 
 /* team counts and the Fight button */
 .scoreline { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; pointer-events: auto; }
@@ -137,3 +137,10 @@ b.red { color: #ff8a7d; } b.blue { color: #8fb8ff; }
 .buttons button:disabled { opacity: .45; cursor: not-allowed; }
 .buttons button:disabled:hover { border-color: rgba(243, 193, 75, 0.45); }
 .kind small { font: 500 11px/1.1 system-ui, sans-serif; color: #d9cdb6; }
+.topbar .spacer { flex: 1; }
+.countdown { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); pointer-events: none;
+  font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-size: clamp(80px, 16vw, 170px); color: var(--gold);
+  text-shadow: 0 6px 0 #4a2a0c, 0 10px 30px rgba(0,0,0,.6); }
+.countdown.pop { animation: countpop .9s ease-out both; }
+@keyframes countpop { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  70% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(.95); opacity: 0; } }

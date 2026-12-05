@@ -13,3 +13,5 @@ Letters
   Luckiest Guy by Astigmatic, from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)
 
 Everything else (the battlefield, bow, team colours, zombie and vampire looks) was made for this game.
+
+Sound effects: made in the browser by the game's own code (js/sound.js); no sound files.

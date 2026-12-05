@@ -1,9 +1,10 @@
 // Team setup: pick a fighter and a group size, then click on the field.
 // The left half is the red team's side, the right half the blue team's.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=3';
-import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=3';
-import { MAX_PER_TEAM } from './sim.js?v=3';
+import { heightAt } from './battlefield.js?v=4';
+import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=4';
+import { MAX_PER_TEAM } from './sim.js?v=4';
+import { RingField } from './effects.js?v=4';
 
 export const AREA = { minX: 2.5, maxX: 58, halfZ: 36 };   // each side: x from 2.5 to 58 (mirrored), z within ±36
 const SPACING = 1.6;
@@ -77,11 +78,14 @@ export class Setup {
     this.eraser = false;
     this.active = false;
     this.nextId = 1;
+    this.sound = null;   // set by the game
 
     this.marks = new THREE.Group();
     this.marks.add(groundPatch('red'), groundPatch('blue'));
     this.marks.visible = false;
     scene.add(this.marks);
+    this.rings = new RingField(scene, MAX_PER_TEAM * 2 + 10);
+    this.ringColors = { red: new THREE.Color(TEAMS.red.ring), blue: new THREE.Color(TEAMS.blue.ring) };
 
     // the preview: rings showing where the group would stand
     const ring = new THREE.RingGeometry(0.5, 0.7, 28).rotateX(-Math.PI / 2);
@@ -104,6 +108,7 @@ export class Setup {
     this.active = true;
     this.marks.visible = true;
     for (const g of this.groups) for (const f of g.fighters) f.group.visible = true;
+    this.refreshRings();
     this.onChange();
   }
 
@@ -112,6 +117,13 @@ export class Setup {
     this.marks.visible = false;
     this.hidePreview();
     for (const g of this.groups) for (const f of g.fighters) f.group.visible = false;
+    this.rings.hide();
+  }
+
+  refreshRings() {
+    const list = [];
+    for (const g of this.groups) for (const m of g.members) list.push({ x: m.x, y: heightAt(m.x, m.z), z: m.z, color: this.ringColors[g.team] });
+    this.rings.set(list);
   }
 
   counts() {
@@ -226,13 +238,14 @@ export class Setup {
     const pl = this.plan(p);
     if (!pl.ok) return false;
     this.addGroup(this.kind, pl.team, pl.spots);
+    if (this.sound) this.sound.play('pop');
     return true;
   }
 
   addGroup(kind, team, spots) {
     const g = { id: this.nextId++, kind, team, members: spots, fighters: [] };
     for (const s of spots) {
-      const f = new Fighter(this.lib, kind, team);
+      const f = new Fighter(this.lib, kind, team, { ring: false });
       f.group.position.set(s.x, heightAt(s.x, s.z), s.z);
       f.group.rotation.y = team === 'red' ? Math.PI / 2 : -Math.PI / 2;
       f.play(KINDS[kind].idle, { fade: 0 });
@@ -241,6 +254,7 @@ export class Setup {
       g.fighters.push(f);
     }
     this.groups.push(g);
+    this.refreshRings();
     this.onChange();
     return g;
   }
@@ -258,7 +272,10 @@ export class Setup {
 
   eraseAt(p) {
     const g = this.groupNear(p);
-    if (g) this.removeGroup(g);
+    if (g) {
+      this.removeGroup(g);
+      if (this.sound) this.sound.play('poof');
+    }
   }
 
   removeGroup(g) {
@@ -267,6 +284,7 @@ export class Setup {
       f.mixer.stopAllAction();
     }
     this.groups.splice(this.groups.indexOf(g), 1);
+    this.refreshRings();
     this.onChange();
   }
 

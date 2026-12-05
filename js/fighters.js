@@ -188,25 +188,31 @@ function makeBow() {
     pts.push(new THREE.Vector3(0, t * 0.72, 0.16 * (1 - t * t) - 0.02 * Math.abs(t)));
   }
   const curve = new THREE.CatmullRomCurve3(pts);
-  const wood = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 24, 0.028, 6, false),
-    new THREE.MeshStandardMaterial({ color: '#6b4426', roughness: 0.7 }),
+  // wood, grip and string are one mesh with painted-on colours, so the bow is a single thing to draw
+  const paint = (geo, color) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) arr.set([c.r, c.g, c.b], k * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
+    return g;
+  };
+  const woodGeo = paint(new THREE.TubeGeometry(curve, 24, 0.028, 6, false), '#6b4426');
+  const gripGeo = paint(new THREE.CylinderGeometry(0.04, 0.04, 0.18, 8).translate(0, 0, 0.16), '#2b2420');
+  const top = pts[16], bottom = pts[0];
+  const stringGeo = paint(new THREE.CylinderGeometry(0.006, 0.006, top.distanceTo(bottom), 4)
+    .translate((top.x + bottom.x) / 2, (top.y + bottom.y) / 2, (top.z + bottom.z) / 2), '#e8e2cf');
+  const bow = new THREE.Mesh(
+    mergeGeometries([woodGeo, gripGeo, stringGeo]),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
   );
-  const grip = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.04, 0.04, 0.18, 8),
-    new THREE.MeshStandardMaterial({ color: '#2b2420', roughness: 0.8 }),
-  );
-  grip.position.set(0, 0, 0.16);
-  const stringGeo = new THREE.BufferGeometry().setFromPoints([pts[0], pts[16]]);
-  const string = new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: '#e8e2cf' }));
-  const bow = new THREE.Group();
-  bow.add(wood, grip, string);
   bow.name = 'Bow';
   // In the aiming pose the hand slot's +z points up and -y points at the enemy:
   // stand the bow upright with its belly towards the enemy, and put the grip in the palm.
   bow.rotation.x = Math.PI / 2;
   bow.position.set(0, 0.16, 0);
-  wood.castShadow = true;
   return bow;
 }
 
@@ -287,7 +293,7 @@ export class FighterLibrary {
     c.Bow_Shoot = c['2H_Ranged_Shoot'];
 
     this.arrow = arrow.scene;
-    this.arrow.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.arrow.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.userData.fighterPart = true; } });
 
     const zombieRig = models[KIND_ORDER.indexOf('zombie')].scene;
     c.Zombie_Walk = zombify('Zombie_Walk', c.Walking_D_Skeletons, zombieRig, { head: -0.3 });
@@ -310,7 +316,9 @@ export class FighterLibrary {
         if (!o.isMesh) return;
         o.castShadow = true;
         o.receiveShadow = true;
-        o.frustumCulled = false;
+        o.userData.fighterPart = true;   // the graphics setting turns these shadows on and off
+        // a fixed ball around the whole fighter, so fighters off the screen are skipped when drawing
+        if (o.isSkinnedMesh) o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.8);
         if (o.isSkinnedMesh && o.material.map && !baseMat) baseMat = o.material;
       });
       this.templates[kind] = root;
@@ -329,7 +337,8 @@ export class FighterLibrary {
 const tmpV = new THREE.Vector3();
 
 export class Fighter {
-  constructor(lib, kind, team) {
+  /** ring: false leaves out the team ring (big armies draw all their rings together instead). */
+  constructor(lib, kind, team, { ring: withRing = true } = {}) {
     this.lib = lib;
     this.kind = kind;
     this.team = team;
@@ -340,16 +349,21 @@ export class Fighter {
     this.model.traverse((o) => {
       if (o.isMesh && o.material === teamMat.userData.base) o.material = teamMat;
     });
+    if (lib.fighterShadows === false) this.model.traverse((o) => { if (o.userData.fighterPart) o.castShadow = false; });
     this.group.add(this.model);
 
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.78, 32).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: PAINTS[team].ring, transparent: true, opacity: 0.75, depthWrite: false }),
-    );
-    ring.position.y = 0.04;
-    ring.renderOrder = 1;
-    this.ring = ring;
-    this.group.add(ring);
+    if (withRing) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.78, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: PAINTS[team].ring, transparent: true, opacity: 0.75, depthWrite: false }),
+      );
+      ring.position.y = 0.04;
+      ring.renderOrder = 1;
+      this.ring = ring;
+      this.group.add(ring);
+    } else {
+      this.ring = { visible: true };   // stands in for the ring; the army's ring field draws it
+    }
 
     this.mixer = new THREE.AnimationMixer(this.model);
     this.actions = {};

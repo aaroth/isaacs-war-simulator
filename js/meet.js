@@ -1,8 +1,8 @@
 // "Meet the fighters": one of each fighter on both teams, with buttons to try their moves.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=3';
-import { Fighter, KIND_ORDER } from './fighters.js?v=3';
-import { Arrows } from './effects.js?v=3';
+import { heightAt } from './battlefield.js?v=4';
+import { Fighter, KIND_ORDER } from './fighters.js?v=4';
+import { Arrows } from './effects.js?v=4';
 
 export class Meet {
   constructor(scene, camera, lib, labelBox) {
@@ -15,6 +15,7 @@ export class Meet {
     this.move = 'idle';
     this.timers = [];
     this.active = false;
+    this.sound = null;   // set by the game
   }
 
   enter() {
@@ -87,6 +88,7 @@ export class Meet {
     f.attackCount++;
     f.play(name, { once: true, restart: true, fade: 0.12 });
     if (f.info.ranged) this.later(() => this.shoot(f, f.foe), 420);
+    else if (this.sound) this.later(() => this.sound.play(f.kind === 'zombie' ? 'chomp' : f.kind === 'human' ? 'clang' : 'thud', f.group.position, 0.5), 380);
   }
 
   finished(f) {
@@ -99,6 +101,7 @@ export class Meet {
   }
 
   shoot(from, to) {
+    if (this.sound) this.sound.play('twang', from.group.position, 0.6);
     const start = from.handPosition(new THREE.Vector3());
     start.y = Math.max(start.y, from.group.position.y + 1.2);
     const end = to.group.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.1, (Math.random() - 0.5) * 0.4));
