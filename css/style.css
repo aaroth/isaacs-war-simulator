@@ -1,0 +1,80 @@
+@font-face {
+  font-family: 'Luckiest Guy';
+  src: url('../fonts/luckiest-guy.woff2') format('woff2');
+  font-display: block;
+}
+
+:root {
+  --gold: #f3c14b;
+  --gold-dark: #a8701b;
+  --ink: #1b1712;
+  --panel: rgba(22, 19, 16, 0.78);
+  --text: #f6f1e6;
+  --red: #d8392f;
+  --blue: #2f6ae0;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0d0b; color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* ---------- loading screen ---------- */
+#loading {
+  position: fixed; inset: 0; z-index: 20;
+  display: grid; place-items: center;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(214, 92, 30, 0.45), transparent 60%),
+    radial-gradient(ellipse at 50% 40%, #3a2c22, #120e0b 75%);
+  transition: opacity 0.9s ease;
+}
+#loading.gone { opacity: 0; pointer-events: none; }
+.load-inner { text-align: center; padding: 0 16px; width: min(760px, 100%); }
+.swords { width: 110px; height: 110px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); animation: clash 1.6s ease-in-out infinite; }
+@keyframes clash { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(4deg) scale(1.06); } }
+#loading h1 {
+  font-family: 'Luckiest Guy', 'Arial Black', sans-serif;
+  font-weight: 400;
+  font-size: clamp(40px, 8.5vw, 96px);
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  margin: 14px 0 28px;
+  color: var(--gold);
+  background: linear-gradient(#ffe7a0, #f3c14b 45%, #b9741b);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 0 #4a2a0c) drop-shadow(0 10px 18px rgba(0,0,0,.7));
+}
+.bar { height: 18px; border-radius: 9px; background: rgba(0,0,0,.5); border: 2px solid #6d5232; overflow: hidden; }
+#barFill { height: 100%; width: 0%; background: linear-gradient(90deg, #b9741b, #f3c14b); transition: width 0.25s; }
+#loadMsg { margin-top: 14px; color: #d9cdb6; font-size: 18px; }
+#loadMsg.error { color: #ff9b8a; }
+
+/* ---------- in-game ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#hud[hidden] { display: none; }
+.topbar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; align-items: center; gap: 12px; }
+.brand { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-size: 26px; color: var(--gold);
+  text-shadow: 0 2px 0 #4a2a0c, 0 4px 10px rgba(0,0,0,.6); }
+.tag { background: var(--panel); padding: 4px 10px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+@media (max-width: 640px) { .tag { display: none; } .brand { font-size: 21px; } }
+.fps { margin-left: auto; background: var(--panel); padding: 4px 10px; border-radius: 999px; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.dock { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 16px; }
+.hint { margin: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 3px #000; }
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: auto; }
+.buttons button {
+  font: 600 17px/1 system-ui, sans-serif; color: var(--text);
+  background: var(--panel); border: 2px solid rgba(243, 193, 75, 0.45); border-radius: 12px;
+  padding: 11px 16px; cursor: pointer; backdrop-filter: blur(4px);
+}
+.buttons button:hover { border-color: var(--gold); }
+.buttons button.on { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+.buttons button.big { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-weight: 400; font-size: 20px; letter-spacing: .03em; padding: 12px 22px; }
+
+#labels { position: absolute; inset: 0; }
+.wslabel { position: absolute; transform: translate(-50%, -100%); white-space: nowrap;
+  font: 700 15px/1 system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+.wslabel.red { background: rgba(160, 30, 24, 0.82); }
+.wslabel.blue { background: rgba(24, 60, 160, 0.82); }

@@ -1,0 +1,15 @@
+Isaacs war simulator: who made the parts
+
+Fighters and arrows
+  KayKit Character Pack: Adventurers 1.0 and KayKit Character Pack: Skeletons 1.0
+  by Kay Lousberg, www.kaylousberg.com
+  License: Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
+  Trimmed and recoloured for this game (tools/build_war_models.py in the source folder).
+
+3D engine
+  three.js 0.170.0, https://threejs.org (MIT License, see vendor/THREE-LICENSE.txt)
+
+Letters
+  Luckiest Guy by Astigmatic, from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)
+
+Everything else (the battlefield, bow, team colours, zombie and vampire looks) was made for this game.

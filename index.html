@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isaacs war simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke-linecap='round' stroke-width='3'%3E%3Cline x1='6' y1='6' x2='24' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='26' y1='6' x2='8' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='19' y1='27' x2='27' y2='19' stroke='%23b8862b'/%3E%3Cline x1='13' y1='27' x2='5' y2='19' stroke='%23b8862b'/%3E%3C/g%3E%3C/svg%3E">
+<!-- Raise ?v= on the file links whenever the game is published, so browsers fetch matching new files. -->
+<link rel="stylesheet" href="css/style.css?v=1">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="loading">
+  <div class="load-inner">
+    <svg class="swords" viewBox="0 0 120 120" aria-hidden="true">
+      <g stroke-linecap="round">
+        <line x1="22" y1="22" x2="88" y2="88" stroke="#e6e9ee" stroke-width="8"/>
+        <line x1="98" y1="22" x2="32" y2="88" stroke="#e6e9ee" stroke-width="8"/>
+        <line x1="70" y1="102" x2="102" y2="70" stroke="#c9922e" stroke-width="7"/>
+        <line x1="50" y1="102" x2="18" y2="70" stroke="#c9922e" stroke-width="7"/>
+        <line x1="88" y1="88" x2="104" y2="104" stroke="#6b4424" stroke-width="9"/>
+        <line x1="32" y1="88" x2="16" y2="104" stroke="#6b4424" stroke-width="9"/>
+      </g>
+    </svg>
+    <h1>Isaacs war simulator</h1>
+    <div class="bar"><div id="barFill"></div></div>
+    <p id="loadMsg">Getting the armies ready…</p>
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <div class="topbar">
+    <span class="brand">Isaacs war simulator</span>
+    <span class="tag">Look test</span>
+    <span id="fps" class="fps"></span>
+  </div>
+  <div id="labels"></div>
+  <div class="dock">
+    <p class="hint">Drag to look around · scroll to zoom · right-drag to slide</p>
+    <div class="buttons" id="moves">
+      <button data-move="idle">Stand</button>
+      <button data-move="walk">Walk</button>
+      <button data-move="run">Run</button>
+      <button data-move="attack">Attack!</button>
+      <button data-move="hit">Ouch</button>
+      <button data-move="die">Fall down</button>
+      <button data-move="cheer">Cheer</button>
+    </div>
+    <div class="buttons">
+      <button id="armyBtn" class="big">Army test: 100 fighters</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>
