@@ -9,6 +9,9 @@ export const TEAMS = {
   red: { name: 'Red team', color: '#c8302c', dark: '#7a1616', ring: '#ff4a3d' },
   blue: { name: 'Blue team', color: '#2d62d8', dark: '#16307a', ring: '#3d8bff' },
 };
+// colours for the pictures on the setup buttons, which belong to neither team
+const NEUTRAL = { name: 'No team', color: '#8b8173', dark: '#4f4840', ring: '#d8d2c6' };
+const PAINTS = { ...TEAMS, neutral: NEUTRAL };
 
 // Texture swatches are an 8 x 4 grid; [column, row] counts from the top-left.
 // Each recipe repaints some swatches, keeping their light-to-dark shading.
@@ -310,7 +313,7 @@ export class FighterLibrary {
       });
       this.templates[kind] = root;
       this.materials[kind] = {};
-      for (const [teamId, team] of Object.entries(TEAMS)) {
+      for (const [teamId, team] of Object.entries(PAINTS)) {
         const mat = baseMat.clone();
         mat.map = paintTexture(baseMat.map.image, KINDS[kind].paint(team));
         mat.roughness = 0.65;
@@ -339,7 +342,7 @@ export class Fighter {
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.78, 32).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: TEAMS[team].ring, transparent: true, opacity: 0.75, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: PAINTS[team].ring, transparent: true, opacity: 0.75, depthWrite: false }),
     );
     ring.position.y = 0.04;
     ring.renderOrder = 1;
@@ -383,4 +386,42 @@ export class Fighter {
   }
 
   update(dt) { this.mixer.update(dt); }
+}
+
+/**
+ * Takes a picture of each kind of fighter for the setup buttons. Draws into the game's own
+ * canvas (so the pictures get the same lighting and colours) and copies each one out.
+ */
+export function makePortraits(renderer, lib, environment) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2b241d');
+  scene.environment = environment;
+  scene.environmentIntensity = 0.7;
+  scene.add(new THREE.HemisphereLight('#fff4e0', '#3a2f24', 1.2));
+  const sun = new THREE.DirectionalLight('#fff1dc', 2.4);
+  sun.position.set(2, 4, 5);
+  scene.add(sun);
+  const cv = renderer.domElement;
+  const camera = new THREE.PerspectiveCamera(24, cv.width / cv.height, 0.1, 50);
+  camera.position.set(0, 1.75, 5.4);
+  camera.lookAt(0, 1.3, 0);
+  const out = {};
+  const size = 160;
+  for (const kind of KIND_ORDER) {
+    const f = new Fighter(lib, kind, 'neutral');
+    f.ring.visible = false;
+    f.group.rotation.y = 0.45;
+    f.play(KINDS[kind].idle, { fade: 0 });
+    f.mixer.update(0.4);
+    scene.add(f.group);
+    renderer.render(scene, camera);
+    // copy a square from the middle of the canvas
+    const side = Math.min(cv.width, cv.height) * 0.62;
+    const pic = document.createElement('canvas');
+    pic.width = pic.height = size;
+    pic.getContext('2d').drawImage(cv, (cv.width - side) / 2, (cv.height - side) / 2 - side * 0.1, side, side, 0, 0, size, size);
+    out[kind] = pic.toDataURL('image/png');
+    scene.remove(f.group);
+  }
+  return out;
 }

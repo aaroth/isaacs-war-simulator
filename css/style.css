@@ -73,8 +73,66 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0d0b; col
 .buttons button.big { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-weight: 400; font-size: 20px; letter-spacing: .03em; padding: 12px 22px; }
 
 #labels { position: absolute; inset: 0; }
-.wslabel { position: absolute; transform: translate(-50%, -100%); white-space: nowrap;
+.wslabel { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap;
   font: 700 15px/1 system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; color: #fff;
   text-shadow: 0 1px 2px rgba(0,0,0,.7); }
 .wslabel.red { background: rgba(160, 30, 24, 0.82); }
 .wslabel.blue { background: rgba(24, 60, 160, 0.82); }
+
+section[hidden] { display: none !important; }
+b.red { color: #ff8a7d; } b.blue { color: #8fb8ff; }
+
+.pill { pointer-events: auto; font: 600 14px/1 system-ui, sans-serif; color: var(--text); background: var(--panel);
+  border: 2px solid rgba(243, 193, 75, 0.45); border-radius: 999px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+.pill:hover { border-color: var(--gold); }
+@media (max-width: 640px) { .pill { display: none; } }
+
+/* team counts and the Fight button */
+.scoreline { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.tcount { min-width: 92px; text-align: center; background: var(--panel); border-radius: 14px; padding: 6px 12px; border: 2px solid transparent; }
+.tcount b { display: block; font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-weight: 400; font-size: 30px; line-height: 1.05; }
+.tcount span { font-size: 13px; color: #d9cdb6; }
+.tcount.red { border-color: rgba(255, 74, 61, 0.7); } .tcount.red b { color: #ff7a6d; }
+.tcount.blue { border-color: rgba(61, 139, 255, 0.7); } .tcount.blue b { color: #7fb0ff; }
+.fight { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-size: 34px; letter-spacing: .03em; padding: 12px 30px 8px;
+  color: #3a1a04; background: linear-gradient(#ffe08a, #f3b43b 55%, #c8811d); border: 3px solid #6b3d0e; border-radius: 16px;
+  box-shadow: 0 5px 0 #6b3d0e, 0 8px 18px rgba(0,0,0,.5); cursor: pointer; }
+.fight:hover:not(:disabled) { filter: brightness(1.08); }
+.fight:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #6b3d0e; }
+.fight:disabled { filter: grayscale(0.85) brightness(0.7); cursor: not-allowed; }
+
+/* tug-of-war bar during the battle */
+.tug { width: min(46vw, 420px); height: 18px; border-radius: 9px; overflow: hidden; display: flex; background: #222; border: 2px solid rgba(0,0,0,.6); }
+#tugRed { background: linear-gradient(#ff7363, #c22a22); transition: flex-grow .3s; flex: 1 1 0; }
+#tugBlue { background: linear-gradient(#6aa6ff, #2453c4); transition: flex-grow .3s; flex: 1 1 0; }
+
+/* choosing fighters */
+.kinds { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+.kind { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 5px 7px; width: 96px;
+  background: var(--panel); border: 3px solid rgba(243, 193, 75, 0.3); border-radius: 14px; cursor: pointer; color: var(--text);
+  font: 700 15px/1.1 system-ui, sans-serif; }
+.kind img { width: 80px; height: 80px; border-radius: 9px; display: block; }
+.kind.on { border-color: var(--gold); background: rgba(90, 62, 18, 0.9); box-shadow: 0 0 0 2px rgba(243,193,75,.35); }
+.stepper { display: flex; align-items: center; gap: 6px; background: var(--panel); border-radius: 12px; padding: 4px 8px; border: 2px solid rgba(243, 193, 75, 0.45); }
+.stepper span { font-size: 15px; color: #d9cdb6; margin-right: 2px; }
+.stepper b { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-weight: 400; font-size: 24px; min-width: 30px; text-align: center; }
+.buttons .stepper button { padding: 6px 12px; font-size: 20px; }
+
+.cursortip { position: fixed; left: 0; top: 0; display: none; pointer-events: none; white-space: nowrap;
+  font: 700 14px/1 system-ui, sans-serif; padding: 6px 9px; border-radius: 8px; color: #fff; background: rgba(20,18,16,.85); }
+.cursortip.red { background: rgba(170, 32, 26, 0.92); }
+.cursortip.blue { background: rgba(28, 66, 170, 0.92); }
+.cursortip.erase { background: rgba(120, 90, 30, 0.95); }
+.cursortip.muted { background: rgba(60, 58, 55, 0.92); }
+
+/* who won */
+.winpanel { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); pointer-events: auto; text-align: center;
+  background: rgba(20, 17, 14, 0.86); border: 3px solid var(--gold-dark); border-radius: 22px; padding: 22px 28px 26px;
+  width: min(560px, calc(100% - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.6); animation: pop .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes pop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } }
+.winpanel h2 { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-weight: 400; font-size: clamp(38px, 7vw, 62px); margin: 4px 0 8px;
+  filter: drop-shadow(0 3px 0 rgba(0,0,0,.6)); }
+.winpanel h2.red { color: #ff6b5c; } .winpanel h2.blue { color: #6ea8ff; } .winpanel h2.tie { color: var(--gold); }
+.winpanel p { font-size: 18px; color: #e8dfcf; margin: 0 0 18px; line-height: 1.4; }
+.buttons button:disabled { opacity: .45; cursor: not-allowed; }
+.buttons button:disabled:hover { border-color: rgba(243, 193, 75, 0.45); }

@@ -6,7 +6,7 @@
 <title>Isaacs war simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke-linecap='round' stroke-width='3'%3E%3Cline x1='6' y1='6' x2='24' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='26' y1='6' x2='8' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='19' y1='27' x2='27' y2='19' stroke='%23b8862b'/%3E%3Cline x1='13' y1='27' x2='5' y2='19' stroke='%23b8862b'/%3E%3C/g%3E%3C/svg%3E">
 <!-- Raise ?v= on the file links whenever the game is published, so browsers fetch matching new files. -->
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -35,27 +35,84 @@
 <div id="hud" hidden>
   <div class="topbar">
     <span class="brand">Isaacs war simulator</span>
-    <span class="tag">Look test</span>
+    <button id="meetBtn" class="pill">Meet the fighters</button>
     <span id="fps" class="fps"></span>
   </div>
   <div id="labels"></div>
-  <div class="dock">
-    <p class="hint">Drag to look around · scroll to zoom · right-drag to slide</p>
-    <div class="buttons" id="moves">
-      <button data-move="idle">Stand</button>
-      <button data-move="walk">Walk</button>
-      <button data-move="run">Run</button>
-      <button data-move="attack">Attack!</button>
-      <button data-move="hit">Ouch</button>
-      <button data-move="die">Fall down</button>
-      <button data-move="cheer">Cheer</button>
+
+  <!-- team setup -->
+  <section id="setupUI">
+    <div class="scoreline">
+      <div class="tcount red"><b id="redCount">0</b><span>/ 100 red</span></div>
+      <button id="fightBtn" class="fight" disabled>Fight!</button>
+      <div class="tcount blue"><b id="blueCount">0</b><span>/ 100 blue</span></div>
     </div>
+    <div id="cursorTip" class="cursortip"></div>
+    <div class="dock">
+      <p class="hint">Pick a fighter, then click on the <b class="red">red side</b> or the <b class="blue">blue side</b> of the field.</p>
+      <div class="kinds" id="kinds"></div>
+      <div class="buttons">
+        <div class="stepper">
+          <span>How many</span>
+          <button id="fewer" aria-label="Fewer">−</button>
+          <b id="countVal">5</b>
+          <button id="more" aria-label="More">+</button>
+        </div>
+        <button id="eraserBtn">Eraser</button>
+        <button id="undoBtn">Undo</button>
+        <button id="clearBtn">Clear all</button>
+        <button id="randomBtn">Random armies</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- the battle -->
+  <section id="battleUI" hidden>
+    <div class="scoreline">
+      <div class="tcount red"><b id="redAlive">0</b><span>red</span></div>
+      <div class="tug"><div id="tugRed"></div><div id="tugBlue"></div></div>
+      <div class="tcount blue"><b id="blueAlive">0</b><span>blue</span></div>
+    </div>
+    <div class="dock">
+      <p class="hint">Drag to look around · scroll to zoom · right-drag to slide</p>
+      <div class="buttons" id="speeds">
+        <button data-speed="0">Pause</button>
+        <button data-speed="1">Normal</button>
+        <button data-speed="2">Fast</button>
+        <button data-speed="3">Super fast</button>
+        <button id="stopBtn">Stop</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- who won -->
+  <section id="winUI" class="winpanel" hidden>
+    <h2 id="winTitle">Red team wins!</h2>
+    <p id="winText"></p>
     <div class="buttons">
-      <button id="armyBtn" class="big">Army test: 100 fighters</button>
+      <button id="againBtn" class="big">Fight again</button>
+      <button id="teamsBtn" class="big">Change teams</button>
     </div>
-  </div>
+  </section>
+
+  <!-- meet the fighters -->
+  <section id="meetUI" hidden>
+    <div class="dock">
+      <p class="hint">Drag to look around · scroll to zoom · right-drag to slide</p>
+      <div class="buttons" id="moves">
+        <button data-move="idle">Stand</button>
+        <button data-move="walk">Walk</button>
+        <button data-move="run">Run</button>
+        <button data-move="attack">Attack!</button>
+        <button data-move="hit">Ouch</button>
+        <button data-move="die">Fall down</button>
+        <button data-move="cheer">Cheer</button>
+      </div>
+      <div class="buttons"><button id="meetBack" class="big">Back to the battlefield</button></div>
+    </div>
+  </section>
 </div>
 
-<script type="module" src="js/main.js?v=1"></script>
+<script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>
