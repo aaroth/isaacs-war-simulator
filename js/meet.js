@@ -1,8 +1,8 @@
 // "Meet the fighters": one of each fighter on both teams, with buttons to try their moves.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=2';
-import { Fighter, KIND_ORDER } from './fighters.js?v=2';
-import { Arrows } from './effects.js?v=2';
+import { heightAt } from './battlefield.js?v=3';
+import { Fighter, KIND_ORDER } from './fighters.js?v=3';
+import { Arrows } from './effects.js?v=3';
 
 export class Meet {
   constructor(scene, camera, lib, labelBox) {

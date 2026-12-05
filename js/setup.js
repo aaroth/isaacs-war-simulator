@@ -1,9 +1,9 @@
 // Team setup: pick a fighter and a group size, then click on the field.
 // The left half is the red team's side, the right half the blue team's.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=2';
-import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=2';
-import { MAX_PER_TEAM } from './sim.js?v=2';
+import { heightAt } from './battlefield.js?v=3';
+import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=3';
+import { MAX_PER_TEAM } from './sim.js?v=3';
 
 export const AREA = { minX: 2.5, maxX: 58, halfZ: 36 };   // each side: x from 2.5 to 58 (mirrored), z within ±36
 const SPACING = 1.6;

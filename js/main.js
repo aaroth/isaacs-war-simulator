@@ -2,12 +2,12 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=2';
-import { FighterLibrary, KINDS, KIND_ORDER, makePortraits } from './fighters.js?v=2';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=2';
-import { Setup, plural } from './setup.js?v=2';
-import { BattleView } from './battle-view.js?v=2';
-import { Meet } from './meet.js?v=2';
+import { buildBattlefield } from './battlefield.js?v=3';
+import { FighterLibrary, KINDS, KIND_ORDER, makePortraits } from './fighters.js?v=3';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=3';
+import { Setup, plural } from './setup.js?v=3';
+import { BattleView } from './battle-view.js?v=3';
+import { Meet } from './meet.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -162,7 +162,7 @@ function buildKindButtons(portraits) {
     const b = document.createElement('button');
     b.className = 'kind';
     b.dataset.kind = kind;
-    b.innerHTML = `<img alt="" src="${portraits[kind]}"><span>${KINDS[kind].label}</span>`;
+    b.innerHTML = `<img alt="" src="${portraits[kind]}"><span>${KINDS[kind].label}</span><small>${KINDS[kind].power}</small>`;
     b.addEventListener('click', () => { setup.kind = kind; setup.eraser = false; markTools(); });
     box.appendChild(b);
   }

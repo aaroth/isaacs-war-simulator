@@ -17,16 +17,16 @@ const PAINTS = { ...TEAMS, neutral: NEUTRAL };
 // Each recipe repaints some swatches, keeping their light-to-dark shading.
 export const KINDS = {
   human: {
-    label: 'Human', file: 'human.glb',
+    label: 'Human', power: 'Sword and shield', file: 'human.glb',
     idle: 'Idle', walk: 'Walking_A', run: 'Running_A',
     attacks: ['1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Stab'],
     hit: 'Hit_A', die: 'Death_A', cheer: 'Cheer',
     paint: (t) => [[0, 1, t.color], [2, 1, t.dark]],
   },
   zombie: {
-    label: 'Zombie', file: 'zombie.glb',
-    idle: 'Zombie_Idle', walk: 'Zombie_Walk', run: 'Zombie_Walk', runSpeed: 1.5,
-    attacks: ['Unarmed_Melee_Attack_Punch_A', 'Unarmed_Melee_Attack_Punch_B'],
+    label: 'Zombie', power: 'Takes brains', file: 'zombie.glb',
+    idle: 'Zombie_Idle', walk: 'Zombie_Walk', run: 'Zombie_Walk', runSpeed: 2.2,
+    attacks: ['Zombie_Bite'],
     hit: 'Hit_B', die: 'Death_B', cheer: 'Taunt',
     paint: (t) => [
       [0, 0, '#8a9c72'], [5, 0, '#76885f'],            // greenish skin
@@ -38,7 +38,7 @@ export const KINDS = {
     ],
   },
   vampire: {
-    label: 'Vampire', file: 'vampire.glb',
+    label: 'Vampire', power: 'Takes blood', file: 'vampire.glb',
     idle: 'Idle', walk: 'Walking_B', run: 'Running_B',
     attacks: ['Unarmed_Melee_Attack_Punch_A', 'Unarmed_Melee_Attack_Kick'],
     hit: 'Hit_A', die: 'Death_A', cheer: 'Taunt',
@@ -51,7 +51,7 @@ export const KINDS = {
     ],
   },
   skeleton: {
-    label: 'Skeleton', file: 'skeleton.glb',
+    label: 'Skeleton', power: 'Bow and arrows', file: 'skeleton.glb',
     idle: '2H_Ranged_Aiming', walk: 'Walking_D_Skeletons', run: 'Running_C',
     attacks: ['Bow_Shoot'], ranged: true,
     hit: 'Hit_B', die: 'Death_C_Skeletons', cheer: 'Cheer',
@@ -292,6 +292,8 @@ export class FighterLibrary {
     const zombieRig = models[KIND_ORDER.indexOf('zombie')].scene;
     c.Zombie_Walk = zombify('Zombie_Walk', c.Walking_D_Skeletons, zombieRig, { head: -0.3 });
     c.Zombie_Idle = zombify('Zombie_Idle', c.Idle, zombieRig, { spine: 0.15, chest: 0.12, head: -0.25 });
+    // grab and chomp: arms out, leaning in with the head down
+    c.Zombie_Bite = zombify('Zombie_Bite', c.Unarmed_Melee_Attack_Punch_A, zombieRig, { spine: 0.3, chest: 0.25, head: 0.45 });
 
     KIND_ORDER.forEach((kind, i) => {
       const root = models[i].scene;

@@ -136,3 +136,4 @@ b.red { color: #ff8a7d; } b.blue { color: #8fb8ff; }
 .winpanel p { font-size: 18px; color: #e8dfcf; margin: 0 0 18px; line-height: 1.4; }
 .buttons button:disabled { opacity: .45; cursor: not-allowed; }
 .buttons button:disabled:hover { border-color: rgba(243, 193, 75, 0.45); }
+.kind small { font: 500 11px/1.1 system-ui, sans-serif; color: #d9cdb6; }

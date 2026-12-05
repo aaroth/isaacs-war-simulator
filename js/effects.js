@@ -1,6 +1,6 @@
 // Things that fly and flash: arrows, hit sparks, and health bars over the fighters' heads.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=2';
+import { heightAt } from './battlefield.js?v=3';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const GRAVITY = 14;

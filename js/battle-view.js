@@ -1,9 +1,9 @@
 // Shows a battle: one 3D fighter for each fighter in the rules, playing the right animation
 // for what the rules say is happening, plus arrows, sparks and health bars.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=2';
-import { Fighter, TEAMS } from './fighters.js?v=2';
-import { Arrows, Sparks, HealthBars } from './effects.js?v=2';
+import { heightAt } from './battlefield.js?v=3';
+import { Fighter, TEAMS } from './fighters.js?v=3';
+import { Arrows, Sparks, HealthBars } from './effects.js?v=3';
 
 const BAR_COLORS = { red: new THREE.Color('#ff5a4a'), blue: new THREE.Color('#4a95ff') };
 
@@ -23,17 +23,20 @@ export class BattleView {
   start(battle) {
     this.clear();
     this.battle = battle;
-    for (const u of battle.units) {
-      const f = new Fighter(this.lib, u.kind, u.team);
-      f.unit = u;
-      f.busyUntil = 0;
-      f.group.position.set(u.x, heightAt(u.x, u.z), u.z);
-      f.group.rotation.y = u.facing;
-      f.play(f.info.idle, { fade: 0 });
-      f.mixer.update(Math.random());
-      this.scene.add(f.group);
-      this.fighters.set(u.id, f);
-    }
+    for (const u of battle.units) this.makeFighter(u);
+  }
+
+  makeFighter(u) {
+    const f = new Fighter(this.lib, u.kind, u.team);
+    f.unit = u;
+    f.busyUntil = 0;
+    f.group.position.set(u.x, heightAt(u.x, u.z), u.z);
+    f.group.rotation.y = u.facing;
+    f.play(f.info.idle, { fade: 0 });
+    f.mixer.update(Math.random());
+    this.scene.add(f.group);
+    this.fighters.set(u.id, f);
+    return f;
   }
 
   clear() {
@@ -71,7 +74,8 @@ export class BattleView {
       } else if (g.visible) {
         // fallen fighters lie still a while, then sink into the grass
         const t = u.deadTime;
-        if (t > 4) g.position.y = heightAt(u.x, u.z) - (t - 4) * 0.7;
+        if (u.riseTeam) { /* lying still, about to get up as a zombie */ }
+        else if (t > 4) g.position.y = heightAt(u.x, u.z) - (t - 4) * 0.7;
         if (t > 6.5) g.visible = false;
       }
       if (g.visible) f.update(dt);
@@ -125,10 +129,33 @@ export class BattleView {
         break;
       }
       case 'die': {
-        this.sparks.burst(this.chest(f), '#ffffff', 1.3, 0.4);
+        this.sparks.burst(this.chest(f), e.turning ? '#9dff6a' : '#ffffff', 1.3, 0.4);
         f.play(f.info.die, { once: true, restart: true, fade: 0.1 });
         f.busyUntil = Infinity;
         f.ring.visible = false;
+        break;
+      }
+      case 'drain': {
+        // vampires take blood: a little pink sparkle as the vampire gets stronger
+        this.sparks.burst(this.chest(f, 0), '#ff5fa8', 1.2, 0.45);
+        break;
+      }
+      case 'dodge': {
+        const clip = this.lib.clips.Dodge_Backward;
+        f.play('Dodge_Backward', { once: true, restart: true, fade: 0.08, speed: clip.duration / e.time });
+        f.busyUntil = now + e.time;
+        break;
+      }
+      case 'rise': {
+        // zombies take brains: swap the fallen fighter for a zombie on the zombie's team
+        const old = f;
+        this.scene.remove(old.group);
+        old.mixer.stopAllAction();
+        const z = this.makeFighter(e.unit);
+        const clip = this.lib.clips.Lie_StandUp;
+        z.play('Lie_StandUp', { once: true, restart: true, fade: 0, speed: clip.duration / e.time });
+        z.busyUntil = now + e.time;
+        this.sparks.burst(this.chest(z, 0).setY(z.group.position.y + 0.4), '#9dff6a', 2.2, 0.7);
         break;
       }
       case 'arrow': {
