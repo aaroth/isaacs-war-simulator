@@ -1,13 +1,15 @@
 // Team setup: pick a fighter and a group size, then click on the field.
 // The left half is the red team's side, the right half the blue team's.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=7';
-import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=7';
-import { MAX_PER_TEAM, STATS, TIER_VALUE } from './sim.js?v=7';
-import { RingField } from './effects.js?v=7';
+import { heightAt } from './battlefield.js?v=8';
+import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=8';
+import { MAX_PER_TEAM, STATS, TIER_VALUE, TREE } from './sim.js?v=8';
+import { RingField } from './effects.js?v=8';
+import { TreeView, makeGhostTree } from './trees.js?v=8';
 
 export const AREA = { minX: 2.5, maxX: 58, halfZ: 36 };   // each side: x from 2.5 to 58 (mirrored), z within ±36
 const MIN_GAP = 1.15;
+const TREE_GAP = 4.5;      // trees stand at least this far apart
 const GOLD = new THREE.Color('#ffd34a');
 
 const radiusOf = (kind) => (STATS[kind] && STATS[kind].radius) || 0.5;
@@ -80,6 +82,9 @@ export class Setup {
     this.tip = tip;
     this.onChange = onChange || (() => {});
     this.groups = [];
+    this.trees = [];           // { id, x, z, turn }
+    this.history = [];         // groups and trees in the order they were put down, for Undo
+    this.planting = false;     // the Tree tool is picked
     this.kind = 'human';
     this.count = 5;
     this.stars = 1;
@@ -105,6 +110,10 @@ export class Setup {
     this.ghost.renderOrder = 2;
     this.ghost.frustumCulled = false;
     scene.add(this.ghost);
+    this.treeView = new TreeView(scene);
+    this.ghostTree = makeGhostTree();
+    this.ghostTree.visible = false;
+    scene.add(this.ghostTree);
 
     this.ray = new THREE.Raycaster();
     this.down = null;
@@ -118,6 +127,7 @@ export class Setup {
     this.active = true;
     this.marks.visible = true;
     for (const g of this.groups) for (const f of g.fighters) f.group.visible = true;
+    this.treeView.visible = true;
     this.refreshRings();
     this.onChange();
   }
@@ -127,6 +137,7 @@ export class Setup {
     this.marks.visible = false;
     this.hidePreview();
     for (const g of this.groups) for (const f of g.fighters) f.group.visible = false;
+    this.treeView.visible = false;
     this.rings.hide();
     this.starRings.hide();
   }
@@ -152,7 +163,7 @@ export class Setup {
   }
 
   placements() {
-    const out = [];
+    const out = this.trees.map((t) => ({ kind: 'tree', x: t.x, z: t.z, turn: t.turn }));
     for (const g of this.groups) for (const m of g.members) out.push({ kind: g.kind, team: g.team, x: m.x, z: m.z, stars: g.stars });
     return out;
   }
@@ -194,6 +205,7 @@ export class Setup {
     const p = this.groundPoint(e);
     if (!p) return;
     if (this.eraser) this.eraseAt(p);
+    else if (this.planting) this.plantAt(p);
     else this.placeAt(p);
     this.showPreview(e);
   }
@@ -206,13 +218,24 @@ export class Setup {
     if (n <= 0) return { team, spots: [], ok: false, why: `The ${team} team is full (${MAX_PER_TEAM})` };
     const spots = formation(n, p.x, p.z, team, spacingOf(this.lib, kind));
     const r = radiusOf(kind);
-    const ok = spots.every((s) => inSide(s, team) && this.groups.every((g) => {
+    const clearOfTrees = spots.every((s) => this.trees.every((t) => Math.hypot(t.x - s.x, t.z - s.z) >= TREE.trunk + r + 0.5));
+    const ok = clearOfTrees && spots.every((s) => inSide(s, team) && this.groups.every((g) => {
       const need = Math.max(MIN_GAP, r + radiusOf(g.kind) + 0.15);
       return g.members.every((m) => Math.hypot(m.x - s.x, m.z - s.z) >= need);
     }));
     let why = '';
-    if (!ok) why = spots.every((s) => inSide(s, team)) ? 'Too close to other fighters' : 'Stay inside your team\'s side';
+    if (!ok) why = !spots.every((s) => inSide(s, team)) ? 'Stay inside your team\'s side' : !clearOfTrees ? 'Too close to a tree' : 'Too close to other fighters';
     return { team, spots, ok, why, n };
+  }
+
+  /** Whether a tree can be planted at p, and if not, why. */
+  planTree(p) {
+    if (Math.abs(p.x) > AREA.maxX || Math.abs(p.z) > AREA.halfZ) return { ok: false, why: 'Plant it on the battlefield' };
+    if (this.trees.length >= TREE.max) return { ok: false, why: `That's lots of trees! (${TREE.max} is the most)` };
+    if (this.trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < TREE_GAP)) return { ok: false, why: 'Too close to another tree' };
+    const near = this.groups.some((g) => g.members.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < TREE.trunk + radiusOf(g.kind) + 0.4));
+    if (near) return { ok: false, why: 'Too close to fighters' };
+    return { ok: true, why: '' };
   }
 
   showPreview(e) {
@@ -227,13 +250,27 @@ export class Setup {
       tip.style.transform = `translate(${Math.max(6, x)}px, ${e.clientY + 14}px)`;
     };
     if (this.eraser) {
-      const g = this.groupNear(p);
+      const hit = this.thingNear(p);
       this.ghost.count = 0;
-      tip.className = 'cursortip ' + (g ? 'erase' : 'muted');
-      tip.textContent = g ? `Remove ${g.members.length} ${plural(g.kind, g.members.length)}` : 'Click a group to remove it';
+      this.ghostTree.visible = false;
+      tip.className = 'cursortip ' + (hit ? 'erase' : 'muted');
+      tip.textContent = !hit ? 'Click a group or a tree to remove it'
+        : hit.tree ? 'Remove this tree' : `Remove ${hit.group.members.length} ${plural(hit.group.kind, hit.group.members.length)}`;
       place();
       return;
     }
+    if (this.planting) {
+      const pl = this.planTree(p);
+      this.ghost.count = 0;
+      this.ghostTree.visible = true;
+      this.ghostTree.position.set(p.x, heightAt(p.x, p.z) - 0.1, p.z);
+      this.ghostTree.material.color.set(pl.ok ? '#b6ff9a' : '#9a9a9a');
+      tip.className = 'cursortip ' + (pl.ok ? 'tree' : 'muted');
+      tip.textContent = pl.ok ? 'Plant a tree (monkeys can climb it)' : pl.why;
+      place();
+      return;
+    }
+    this.ghostTree.visible = false;
     const pl = this.plan(p);
     const m = new THREE.Matrix4();
     const k = this.lib.ringSize(this.kind);
@@ -254,6 +291,7 @@ export class Setup {
 
   hidePreview() {
     this.ghost.count = 0;
+    if (this.ghostTree) this.ghostTree.visible = false;
     if (this.tip) this.tip.style.display = 'none';
   }
 
@@ -277,9 +315,49 @@ export class Setup {
       g.fighters.push(f);
     }
     this.groups.push(g);
+    this.history.push(g);
     this.refreshRings();
     this.onChange();
     return g;
+  }
+
+  plantAt(p) {
+    if (!this.planTree(p).ok) return false;
+    this.addTree(p.x, p.z, Math.random() * Math.PI * 2);
+    if (this.sound) this.sound.play('pop');
+    return true;
+  }
+
+  addTree(x, z, turn = 0) {
+    const t = { id: this.nextId++, x, z, turn, tree: true };
+    this.trees.push(t);
+    this.history.push(t);
+    this.treeView.add(t.id, x, z, turn);
+    this.onChange();
+    return t;
+  }
+
+  removeTree(t) {
+    this.treeView.remove(t.id);
+    this.trees.splice(this.trees.indexOf(t), 1);
+    const h = this.history.indexOf(t);
+    if (h >= 0) this.history.splice(h, 1);
+    this.onChange();
+  }
+
+  /** The tree or group the pointer is on (for the eraser). */
+  thingNear(p) {
+    let best = null, bestD = Infinity;
+    for (const t of this.trees) {
+      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      if (d < 1.8 && d < bestD) { bestD = d; best = { tree: t }; }
+    }
+    const g = this.groupNear(p);
+    if (g) {
+      const d = Math.min(...g.members.map((m) => Math.hypot(m.x - p.x, m.z - p.z)));
+      if (d < bestD) best = { group: g };
+    }
+    return best;
   }
 
   groupNear(p) {
@@ -295,11 +373,11 @@ export class Setup {
   }
 
   eraseAt(p) {
-    const g = this.groupNear(p);
-    if (g) {
-      this.removeGroup(g);
-      if (this.sound) this.sound.play('poof');
-    }
+    const hit = this.thingNear(p);
+    if (!hit) return;
+    if (hit.tree) this.removeTree(hit.tree);
+    else this.removeGroup(hit.group);
+    if (this.sound) this.sound.play('poof');
   }
 
   removeGroup(g) {
@@ -308,6 +386,8 @@ export class Setup {
       f.mixer.stopAllAction();
     }
     this.groups.splice(this.groups.indexOf(g), 1);
+    const h = this.history.indexOf(g);
+    if (h >= 0) this.history.splice(h, 1);
     this.refreshRings();
     this.onChange();
   }
@@ -318,16 +398,27 @@ export class Setup {
   }
 
   undo() {
-    if (this.groups.length) this.removeGroup(this.groups[this.groups.length - 1]);
+    const last = this.history[this.history.length - 1];
+    if (!last) return;
+    if (last.tree) this.removeTree(last);
+    else this.removeGroup(last);
   }
 
   clear() {
     while (this.groups.length) this.removeGroup(this.groups[this.groups.length - 1]);
+    while (this.trees.length) this.removeTree(this.trees[this.trees.length - 1]);
+    this.history = [];
   }
 
   /** Fills both sides with a few random groups of the fighters the player owns. */
   randomArmies() {
     this.clear();
+    // a few trees first, somewhere in the middle of the field
+    const trees = 3 + Math.floor(Math.random() * 5);
+    for (let i = 0, tries = 0; i < trees && tries < 80; tries++) {
+      const p = { x: (Math.random() - 0.5) * 80, z: (Math.random() - 0.5) * 60 };
+      if (this.planTree(p).ok) { this.addTree(p.x, p.z, Math.random() * Math.PI * 2); i++; }
+    }
     const kinds = this.allowed();
     for (const team of ['red', 'blue']) {
       const groups = 3 + Math.floor(Math.random() * 4);

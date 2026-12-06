@@ -1,10 +1,11 @@
 // Shows a battle: one 3D fighter for each fighter in the rules, playing the right animation
 // for what the rules say is happening, plus arrows, bullets, fire, lightning, ice, sparks and health bars.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=7';
-import { Fighter, KINDS, TEAMS } from './fighters.js?v=7';
-import { Arrows, Sparks, HealthBars, RingField, Dust, Shots, Flames, GroundRings, Bolts, makeIceBlock } from './effects.js?v=7';
-import { MAX_PER_TEAM } from './sim.js?v=7';
+import { heightAt } from './battlefield.js?v=8';
+import { Fighter, KINDS, TEAMS } from './fighters.js?v=8';
+import { Arrows, Sparks, HealthBars, RingField, Dust, Shots, Flames, GroundRings, Bolts, makeIceBlock } from './effects.js?v=8';
+import { MAX_PER_TEAM, POWERS, TREE } from './sim.js?v=8';
+import { TreeView } from './trees.js?v=8';
 
 const BAR_COLORS = { red: new THREE.Color('#ff5a4a'), blue: new THREE.Color('#4a95ff') };
 const RING_COLORS = { red: new THREE.Color(TEAMS.red.ring), blue: new THREE.Color(TEAMS.blue.ring) };
@@ -38,11 +39,14 @@ export class BattleView {
     this.shotOf = new Map();     // rules shot -> drawn arrow or shot
     this.battle = null;
     this.barList = [];
+    const view = this;
+    this.treeView = new TreeView(scene, { flames: this.flames, dust: this.dust, sparks: this.sparks, get sound() { return view.sound; } });
   }
 
   start(battle) {
     this.clear();
     this.battle = battle;
+    for (const t of battle.trees || []) this.treeView.add(t.id, t.x, t.z, t.turn);
     for (const u of battle.units) this.makeFighter(u);
   }
 
@@ -72,6 +76,7 @@ export class BattleView {
     this.bars.hide();
     this.rings.hide();
     this.starRings.hide();
+    this.treeView.clear();
     this.battle = null;
   }
 
@@ -97,8 +102,12 @@ export class BattleView {
       const frozen = u.alive && u.state === 'frozen';
       if (f.ice && !frozen) this.melt(f);
       if (u.alive) {
-        g.position.set(u.x, heightAt(u.x, u.z), u.z);
-        g.rotation.y = u.facing;
+        if (u.climb && u.climb.phase !== 'go') this.placeClimber(f, u);
+        else {
+          g.position.set(u.x, heightAt(u.x, u.z), u.z);
+          g.rotation.y = u.facing;
+          if (!f.fly && f.lift) { f.lift = 0; f.model.position.y = 0; }
+        }
         if (now >= f.busyUntil && !frozen) this.playBase(f);
         rings.push({ x: u.x, y: g.position.y, z: u.z, color: RING_COLORS[u.team], size: f.ringSize });
         if (u.stars > 1) stars.push({ x: u.x, y: g.position.y + 0.01, z: u.z, color: GOLD, size: f.ringSize * (1.1 + 0.15 * u.stars) });
@@ -108,6 +117,8 @@ export class BattleView {
       } else if (g.visible) {
         // fallen fighters lie still a while, then sink into the grass
         const t = u.deadTime;
+        // a monkey beaten up a tree drops to the ground
+        if (!f.fly && f.lift > 0) { f.lift = Math.max(0, f.lift - dt * 9); f.model.position.y = f.lift; }
         if (u.riseTeam) { /* lying still, about to get up as a zombie */ }
         else if (t > 4) g.position.y = heightAt(u.x, u.z) - (t - 4) * 0.7 * Math.max(1, f.top / 3);
         if (t > 6.5) g.visible = false;
@@ -123,8 +134,31 @@ export class BattleView {
     this.rings.set(rings);
     this.starRings.set(stars);
     for (const fx of [this.arrows, this.shots, this.sparks, this.flames, this.bolts, this.groundRings, this.dust]) fx.update(dt);
+    this.treeView.update(dt);
   }
 
+  /** A monkey climbing up, sitting on a branch, or jumping down. */
+  placeClimber(f, u) {
+    const c = u.climb, tree = c.tree;
+    const a = tree.turn + (c.perch * Math.PI * 2) / TREE.perches;
+    const sx = Math.sin(a), sz = Math.cos(a);
+    let r = TREE.perchR, y = TREE.perchY - 0.1, face = u.facing;
+    if (c.phase === 'up') {
+      // scramble up the trunk, then hop out along the branch
+      const p = Math.min(1, c.t / POWERS.climbTime);
+      if (p < 0.75) { r = 0.75; y = (p / 0.75) * (TREE.perchY - 0.3); face = a + Math.PI; }
+      else { const q = (p - 0.75) / 0.25; r = 0.75 + (TREE.perchR - 0.75) * q; y = TREE.perchY - 0.3 + 0.2 * q + Math.sin(q * Math.PI) * 0.4; face = a; }
+    } else if (c.phase === 'down') {
+      const p = Math.min(1, c.t / POWERS.climbDownTime);
+      r = TREE.perchR + 0.9 * p;
+      y = (TREE.perchY - 0.1) * (1 - p) + Math.sin(p * Math.PI) * 0.7;
+      face = a;
+    }
+    f.group.position.set(tree.x + sx * r, heightAt(tree.x, tree.z) - 0.1, tree.z + sz * r);
+    f.group.rotation.y = face;
+    f.lift = y;
+    f.model.position.y = y;
+  }
   sfx(name, u, loud = 1) {
     if (this.sound) this.sound.play(name, { x: u.x, y: 1, z: u.z }, loud);
   }
@@ -135,7 +169,7 @@ export class BattleView {
     const k = f.info;
     if (this.battle.winner && this.battle.winner === u.team) {
       f.play(k.cheer);
-    } else if (u.state === 'move') {
+    } else if (u.state === 'move' || u.state === 'climb') {
       // match the legs to the speed so feet don't slide too much
       f.play(k.run, { speed: k.runSpeed || 1 });
     } else {
@@ -166,6 +200,7 @@ export class BattleView {
       case 'hit': {
         const by = e.from.kind;
         if (e.how === 'melee') this.sfx(HIT_SOUND[by] || 'thud', e.unit, 0.8);
+        else if (e.how === 'coconut') this.sfx('bonk', e.unit, 0.9);
         else if (e.how === 'arrow' || e.how === 'bullet') this.sfx('thud', e.unit, 0.5);
         this.sparks.burst(this.chest(f), e.how === 'fire' ? '#ffb04a' : e.unit.kind === 'skeleton' ? '#fff8e0' : '#ffe9a8', 0.9 * this.bulk(f));
         if (now >= f.busyUntil && f.info.hit) this.act(f, f.info.hit, 0.45, now, 0.08);
@@ -290,6 +325,45 @@ export class BattleView {
         this.sparks.burst(this.chest(z, 0).setY(z.group.position.y + 0.4), '#9dff6a', 2.2, 0.7);
         break;
       }
+      case 'climb': {
+        // a monkey runs up a tree
+        this.sfx('oohooh', e.unit, 0.8);
+        f.busyUntil = now + e.time;
+        f.play(f.info.run, { speed: 1.5, fade: 0.1 });
+        break;
+      }
+      case 'climbDown': {
+        this.sfx('hop', e.unit);
+        this.act(f, f.info.cheer, e.time, now, 0.08);
+        break;
+      }
+      case 'throw': {
+        this.act(f, f.info.throw || f.info.attacks[0], e.time, now, 0.08);
+        break;
+      }
+      case 'tease': {
+        // "oo oo aa aa!" from up the tree
+        const teases = f.info.tease || [f.info.cheer];
+        this.sfx('oohooh', e.unit, 0.9);
+        if (now >= f.busyUntil) this.act(f, teases[Math.floor(Math.random() * teases.length)], 1.1, now, 0.12);
+        break;
+      }
+      case 'treeHit': {
+        this.sound && this.sound.play('thud', { x: e.tree.x, y: 1, z: e.tree.z }, 0.9);
+        this.treeView.hit(e.tree.id, e.amount);
+        break;
+      }
+      case 'treeFall': {
+        this.sound && this.sound.play('crack', { x: e.tree.x, y: 1, z: e.tree.z }, 1.3);
+        this.treeView.fall(e.tree.id, e.dir);
+        break;
+      }
+      case 'treeFire': {
+        this.sound && this.sound.play('fire', { x: e.tree.x, y: 1, z: e.tree.z }, 1.2);
+        this.treeView.burn(e.tree.id);
+        break;
+      }
+      case 'treeGone': this.treeView.gone(e.tree.id); break;
       case 'end':
         break;
     }
@@ -311,7 +385,7 @@ export class BattleView {
         this.shotOf.set(a, this.arrows.launch(start, end, a.duration, clock));
         break;
       }
-      case 'bullet': case 'shell': case 'fireball': case 'bomb': {
+      case 'bullet': case 'shell': case 'fireball': case 'bomb': case 'coconut': {
         const start = this.muzzle(shooter);
         const end = new THREE.Vector3(a.toX, a.splash && a.type !== 'fireball' ? ground + 0.3 : chestY, a.toZ);
         if (a.type === 'bullet') {
@@ -323,6 +397,8 @@ export class BattleView {
           this.dust.puff(start.x, start.y - 0.5, start.z, 2.2, 0.9, 3, '#9a948a');
         } else if (a.type === 'fireball') {
           this.sfx('whoosh', a.shooter, 0.9);
+        } else if (a.type === 'coconut') {
+          this.sfx('whoosh', a.shooter, 0.5);
         }
         this.shotOf.set(a, this.shots.launch(a.type, start, end, a.duration, clock));
         break;

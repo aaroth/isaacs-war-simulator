@@ -124,6 +124,7 @@ b.red { color: #ff8a7d; } b.blue { color: #8fb8ff; }
 .cursortip.blue { background: rgba(28, 66, 170, 0.92); }
 .cursortip.erase { background: rgba(120, 90, 30, 0.95); }
 .cursortip.muted { background: rgba(60, 58, 55, 0.92); }
+.cursortip.tree { background: rgba(46, 110, 40, 0.94); }
 
 /* who won */
 .winpanel { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); pointer-events: auto; text-align: center;

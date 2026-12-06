@@ -1,12 +1,12 @@
 // A helper for tuning the fighters (not used by the game itself). In the browser console:
-//   const bal = await import('./js/balance.js?v=7');
+//   const bal = await import('./js/balance.js?v=8');
 //   bal.measure('dragon')        // how many humans one dragon is worth
 //   bal.report()                 // every kind against its tier's target
 //   bal.tune(['dragon'])         // nudge health and damage toward the target
 //   bal.duel('tank', 'pirate', 2)
 // It runs quick battles with no drawing, so thousands take only seconds.
-import { Battle, STATS, TIER_VALUE } from './sim.js?v=7';
-import { KINDS } from './fighters.js?v=7';
+import { Battle, STATS, TIER_VALUE } from './sim.js?v=8';
+import { KINDS } from './fighters.js?v=8';
 
 export function army(kind, team, n, cx) {
   const sp = Math.max(1.6, (STATS[kind].radius || 0.5) * 2 + 0.6);

@@ -19,7 +19,8 @@ Attack dog, gorilla, monkey, dinosaur, dragon, ice giant, tank and the king's cr
 Letters
   Luckiest Guy by Astigmatic, from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)
 
-Everything else (the battlefield, bow, gun, sceptre, halo, birds, phoenix, cutlass, pirate hat, spear, bombs,
+Everything else (the battlefield, the trees you plant and their coconuts, bow, gun, sceptre, halo, birds, phoenix,
+cutlass, pirate hat, spear, bombs,
 cannon shells, fireballs, fire, lightning, ice, team colours, upgrade stars, zombie and vampire looks) was made for this game.
 
 Sound effects: made in the browser by the game's own code (js/sound.js); no sound files.

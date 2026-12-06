@@ -130,9 +130,9 @@ export const KINDS = {
     colors: () => ({ Yeti_Main: '#34302f', Yeti_Secondary: '#5e534b', Tongue: '#8a3a3a' }),
   },
   monkey: {
-    label: 'Monkey', power: 'Annoying, distracts', body: 'creature', file: 'monkey.glb', height: 1.4,
+    label: 'Monkey', power: 'Climbs trees, throws coconuts', body: 'creature', file: 'monkey.glb', height: 1.4,
     idle: 'Idle', walk: 'Walk', run: 'Run',
-    attacks: ['Punch'], special: 'No',
+    attacks: ['Punch'], special: 'No', throw: 'Weapon', tease: ['Yes', 'No', 'Wave'],
     hit: 'HitReact', die: 'Death', cheer: 'Jump',
     colors: () => ({ Monkroose_Main: '#7a4a26', Monkroose_Ears: '#e2b48c', Monkroose_Secondary: '#e8c39b' }),
   },

@@ -2,20 +2,21 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=7';
-import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=7';
-import { Store, VOTE_PRIZE } from './store.js?v=7';
-import { Shop } from './shop.js?v=7';
-import { Maker } from './maker.js?v=7';
-import { registerCustom, unregisterCustom } from './custom.js?v=7';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=7';
-import { Setup, plural } from './setup.js?v=7';
-import { escapeHtml } from './shop.js?v=7';
-import { BattleView } from './battle-view.js?v=7';
-import { Meet } from './meet.js?v=7';
-import { Quality } from './quality.js?v=7';
-import { Sound } from './sound.js?v=7';
-import { Confetti } from './effects.js?v=7';
+import { buildBattlefield } from './battlefield.js?v=8';
+import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=8';
+import { Store, VOTE_PRIZE } from './store.js?v=8';
+import { Shop } from './shop.js?v=8';
+import { Maker } from './maker.js?v=8';
+import { registerCustom, unregisterCustom } from './custom.js?v=8';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=8';
+import { Setup, plural } from './setup.js?v=8';
+import { escapeHtml } from './shop.js?v=8';
+import { BattleView } from './battle-view.js?v=8';
+import { Meet } from './meet.js?v=8';
+import { Quality } from './quality.js?v=8';
+import { Sound } from './sound.js?v=8';
+import { Confetti } from './effects.js?v=8';
+import { treeHooks } from './trees.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -162,7 +163,7 @@ function updateSetupCounts() {
   $('redCount').textContent = c.red;
   $('blueCount').textContent = c.blue;
   $('fightBtn').disabled = !(c.red > 0 && c.blue > 0);
-  $('undoBtn').disabled = $('clearBtn').disabled = setup.groups.length === 0;
+  $('undoBtn').disabled = $('clearBtn').disabled = setup.groups.length === 0 && setup.trees.length === 0;
 }
 
 function updateScore() {
@@ -240,7 +241,7 @@ function buildKindButtons() {
     b.title = `${KINDS[kind].label}: ${KINDS[kind].power}`;
     b.innerHTML = `<img alt="" src="${portraits[kind]}"><span>${escapeHtml(KINDS[kind].label)}</span><small>${escapeHtml(KINDS[kind].power)}</small>`
       + (stars > 1 ? `<span class="stars">${'★'.repeat(stars)}</span>` : '');
-    b.addEventListener('click', () => { setup.kind = kind; setup.eraser = false; markTools(); });
+    b.addEventListener('click', () => { setup.kind = kind; setup.eraser = false; setup.planting = false; markTools(); });
     box.appendChild(b);
   }
   const more = document.createElement('button');
@@ -252,8 +253,9 @@ function buildKindButtons() {
 }
 
 function markTools() {
-  document.querySelectorAll('#kinds .kind').forEach((b) => b.classList.toggle('on', !setup.eraser && b.dataset.kind === setup.kind));
+  document.querySelectorAll('#kinds .kind').forEach((b) => b.classList.toggle('on', !setup.eraser && !setup.planting && b.dataset.kind === setup.kind));
   $('eraserBtn').classList.toggle('on', setup.eraser);
+  $('treeBtn').classList.toggle('on', setup.planting);
   $('countVal').textContent = setup.count;
   $('fewer').disabled = setup.count <= 1;
   $('more').disabled = setup.count >= 10;
@@ -307,9 +309,10 @@ function markMove(move) {
   document.querySelectorAll('#moves button').forEach((b) => b.classList.toggle('on', b.dataset.move === move));
 }
 
-$('fewer').addEventListener('click', () => { setup.count = Math.max(1, setup.count - 1); setup.eraser = false; markTools(); });
-$('more').addEventListener('click', () => { setup.count = Math.min(10, setup.count + 1); setup.eraser = false; markTools(); });
-$('eraserBtn').addEventListener('click', () => { setup.eraser = !setup.eraser; markTools(); });
+$('fewer').addEventListener('click', () => { setup.count = Math.max(1, setup.count - 1); setup.eraser = setup.planting = false; markTools(); });
+$('more').addEventListener('click', () => { setup.count = Math.min(10, setup.count + 1); setup.eraser = setup.planting = false; markTools(); });
+$('eraserBtn').addEventListener('click', () => { setup.eraser = !setup.eraser; setup.planting = false; markTools(); });
+$('treeBtn').addEventListener('click', () => { setup.planting = !setup.planting; setup.eraser = false; markTools(); });
 $('undoBtn').addEventListener('click', () => setup.undo());
 $('clearBtn').addEventListener('click', () => setup.clear());
 $('randomBtn').addEventListener('click', () => setup.randomArmies());
@@ -317,7 +320,7 @@ $('fightBtn').addEventListener('click', () => { if (!$('fightBtn').disabled) ask
 document.querySelectorAll('#voteUI [data-vote]').forEach((b) => b.addEventListener('click', () => voted(b.dataset.vote)));
 $('voteSkip').addEventListener('click', () => voted(null));
 $('voteBack').addEventListener('click', goSetup);
-document.querySelectorAll('#starPick button').forEach((b) => b.addEventListener('click', () => { setup.stars = +b.dataset.stars; setup.eraser = false; markTools(); }));
+document.querySelectorAll('#starPick button').forEach((b) => b.addEventListener('click', () => { setup.stars = +b.dataset.stars; setup.eraser = setup.planting = false; markTools(); }));
 $('shopBtn').addEventListener('click', openShop);
 
 document.querySelectorAll('#speeds [data-speed]').forEach((b) => b.addEventListener('click', () => setSpeed(+b.dataset.speed)));
@@ -435,6 +438,8 @@ loading
     portraits = makePortraits(renderer, lib, scene.environment, [...KIND_ORDER, ...store.custom.map((c) => c.id).filter((k) => KINDS[k])]);
     setup = new Setup({ scene, camera, canvas, lib, controls, tip: $('cursorTip'), onChange: updateSetupCounts });
     setup.allowed = ownedKinds;
+    // when trees appear, fall or go, the shadows are drawn again (on Low graphics they're only drawn on changes)
+    treeHooks.changed = () => { renderer.shadowMap.needsUpdate = true; };
     view = new BattleView(scene, lib);
     view.camera = camera;
     view.sound = sound;

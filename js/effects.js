@@ -1,6 +1,6 @@
 // Things that fly and flash: arrows, hit sparks, and health bars over the fighters' heads.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=7';
+import { heightAt } from './battlefield.js?v=8';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const GRAVITY = 14;
@@ -398,6 +398,15 @@ export class Shots {
       g.add(ball, cap, spark);
     } else if (type === 'fireball') {
       g.add(glowSprite(this.tex, '#ff7a1a', 1.5), glowSprite(this.tex, '#fff0a0', 0.7));
+    } else if (type === 'coconut') {
+      // a hairy brown coconut with three dark spots
+      g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), new THREE.MeshStandardMaterial({ color: '#6a4424', roughness: 1, flatShading: true })));
+      const dot = new THREE.MeshBasicMaterial({ color: '#2a1a0c' });
+      for (let i = 0; i < 3; i++) {
+        const d = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), dot);
+        d.position.set(Math.cos(i * 2.1) * 0.08, 0.21, Math.sin(i * 2.1) * 0.08);
+        g.add(d);
+      }
     }
     return g;
   }
@@ -408,7 +417,8 @@ export class Shots {
     mesh.visible = true;
     this.scene.add(mesh);
     const dist = start.distanceTo(end);
-    const lift = type === 'bullet' ? 0 : type === 'bomb' ? 1.5 + dist * 0.28 : type === 'shell' ? dist * 0.1 : dist * 0.05;
+    const lift = type === 'bullet' ? 0 : type === 'bomb' ? 1.5 + dist * 0.28 : type === 'shell' ? dist * 0.1
+      : type === 'coconut' ? 0.5 + dist * 0.12 : dist * 0.05;
     const s = { type, mesh, start: start.clone(), end: end.clone(), duration, progress, t: 0, lift, trail: 0 };
     this.place(s, 0);
     this.list.push(s);
@@ -420,6 +430,7 @@ export class Shots {
     p.y += 4 * s.lift * t * (1 - t);
     if (s.type === 'bullet') s.mesh.lookAt(s.end);
     if (s.type === 'bomb') s.mesh.rotation.z = -t * 8;
+    if (s.type === 'coconut') { s.mesh.rotation.x = t * 14; s.mesh.rotation.z = t * 9; }
   }
 
   finish(s) {

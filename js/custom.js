@@ -3,8 +3,8 @@
 // those into a real kind of fighter the game can draw and the battle rules can use.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { KINDS, TIERS } from './fighters.js?v=7';
-import { STATS, TIER_VALUE, registerStats } from './sim.js?v=7';
+import { KINDS, TIERS } from './fighters.js?v=8';
+import { STATS, TIER_VALUE, registerStats } from './sim.js?v=8';
 
 // the main attack: how it works in battle
 export const ATTACKS = {

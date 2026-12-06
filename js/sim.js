@@ -16,7 +16,7 @@ export const STATS = {
   human:    { hp: 130, damage: 16, reach: 1.7, speed: 3.3, attackTime: 1.0, hitAt: 0.45, block: 0.15, brain: true, blood: true },
   skeleton: { hp: 109, damage: 21.6, reach: 22, speed: 3.6, attackTime: 1.4, hitAt: 0.42, shot: 'arrow', shotSpeed: 24, dodge: true },
   zombie:   { hp: 395, damage: 20, reach: 1.6, speed: 3.4, attackTime: 1.3, hitAt: 0.5, brains: true, blood: true },
-  monkey:   { hp: 188, damage: 18.8, reach: 1.4, speed: 5.6, attackTime: 0.7, hitAt: 0.4, radius: 0.4, taunt: true, evade: 0.25, blood: true },
+  monkey:   { hp: 188, damage: 18.8, reach: 1.4, speed: 5.6, attackTime: 0.7, hitAt: 0.4, radius: 0.4, taunt: true, evade: 0.25, climb: true, blood: true },
   vampire:  { hp: 357, damage: 33.3, reach: 1.6, speed: 4.8, attackTime: 0.9, hitAt: 0.4, drain: 0.2, brain: true, blood: true },
   gorilla:  { hp: 453, damage: 46.7, reach: 1.9, speed: 3.8, attackTime: 1.3, hitAt: 0.45, radius: 0.75, knock: 2.6, blood: true },
   dinosaur: { hp: 1046, damage: 41.8, reach: 2.4, speed: 4.2, attackTime: 1.4, hitAt: 0.5, radius: 1.4, blood: true },
@@ -52,6 +52,26 @@ export const POWERS = {
   knockTime: 0.35,      // how long a gorilla's punch sends someone flying
   castTime: 1.1,        // how long summoning or a ring of fire takes
   throwTime: 0.8,       // how long throwing a bomb takes
+  climbSeek: 12,        // a monkey looks for a tree this close
+  climbTime: 1.1,       // how long climbing up takes
+  treeTime: 8,          // the longest a monkey stays up a tree
+  climbDownTime: 0.6,   // how long jumping down takes
+  climbWait: 6,         // seconds on the ground before climbing again
+  coconutEvery: 1.5,    // a monkey up a tree throws a coconut this often
+  coconutReach: 9,      // at enemies this close
+  coconutDamage: 0.7,   // a coconut hurts this much compared with a monkey's punch
+  teaseEvery: 2.6,      // and teases the ones below this often
+};
+
+// Trees Isaac plants. Monkeys climb them; big hits knock them down and fire burns them.
+export const TREE = {
+  trunk: 0.6,           // fighters bump into the trunk
+  hp: 240,              // how much it takes to knock one down
+  perches: 3,           // branches a monkey can sit on
+  perchR: 1.7,          // how far from the trunk the branches reach
+  perchY: 2.9,          // how high they are
+  burnTime: 2.5,        // seconds a tree burns before it's gone
+  max: 30,              // the most trees on the field
 };
 
 export const MAX_PER_TEAM = 200;
@@ -60,7 +80,7 @@ export const SPLASH_SHARE = 0.4;
 const EDGE = { x: 66, z: 42 };   // fighters stay inside this
 const RETARGET = 0.6;        // seconds between looking for the nearest enemy
 const CELL = 4;              // size of the grid used to find neighbours quickly
-const SHOT_SPEED = { arrow: 24, bullet: 70, shell: 30, fireball: 20, bomb: 14, lightning: 200 };
+const SHOT_SPEED = { arrow: 24, bullet: 70, shell: 30, fireball: 20, bomb: 14, lightning: 200, coconut: 15 };
 
 const R = (s) => s.radius || 0.5;
 
@@ -78,17 +98,33 @@ export function makeRandom(seed) {
 
 export class Battle {
   /**
-   * placements: [{ kind, team, x, z, stars }]
+   * placements: [{ kind, team, x, z, stars }], and trees: [{ kind: 'tree', x, z, turn }]
    */
   constructor(placements, seed = Date.now()) {
     this.random = makeRandom(seed);
     this.units = [];
+    this.trees = [];
     this.shots = [];
     this.events = [];
     this.time = 0;
     this.winner = null;      // 'red', 'blue' or 'tie' once the battle is over
     this.nextShotId = 1;
-    for (const p of placements) this.addUnit(p.kind, p.team, p.x, p.z, p.stars || 1);
+    for (const p of placements) {
+      if (p.kind === 'tree') this.addTree(p.x, p.z, p.turn || 0);
+      else this.addUnit(p.kind, p.team, p.x, p.z, p.stars || 1);
+    }
+  }
+
+  addTree(x, z, turn = 0) {
+    const t = { id: this.trees.length, x, z, turn, hp: TREE.hp, alive: true, burning: 0, perches: new Array(TREE.perches).fill(null) };
+    this.trees.push(t);
+    return t;
+  }
+
+  /** Where branch i of a tree is. */
+  perchSpot(tree, i, r = TREE.perchR) {
+    const a = tree.turn + (i * Math.PI * 2) / TREE.perches;
+    return { x: tree.x + Math.sin(a) * r, z: tree.z + Math.cos(a) * r, a };
   }
 
   addUnit(kind, team, x, z, stars = 1) {
@@ -107,6 +143,9 @@ export class Battle {
       ringT: s.ring ? s.ring.every * (0.5 + 0.4 * this.random()) : 0,
       bombT: s.bomb ? s.bomb.every * (0.2 + 0.5 * this.random()) : 0,
       summoner: null,
+      climb: null,             // a monkey's tree: { tree, perch, phase: 'go' | 'up' | 'sit' | 'down', t }
+      climbReady: s.climb ? 1 + this.random() * 2 : 0,
+      coconutT: 0, teaseT: 0, boredT: 0,
     };
     this.units.push(u);
     return u;
@@ -187,11 +226,19 @@ export class Battle {
         continue;
       }
 
+      // a monkey going to, sitting in or jumping down from a tree
+      if (u.climb && this.climbing(u, dt)) continue;
+
       // choose who to fight: the nearest enemy, checked every so often
       u.retarget -= dt;
       if (!u.target || !u.target.alive || u.retarget <= 0) {
         u.retarget = RETARGET;
-        if (u.state !== 'attack') u.target = this.nearestEnemy(u);
+        if (u.state !== 'attack') {
+          u.target = this.nearestEnemy(u);
+          // monkeys run up a tree when enemies come close
+          if (s.climb && !u.climb && this.time >= u.climbReady && u.target && this.trees.length
+              && Math.hypot(u.target.x - u.x, u.target.z - u.z) < 16 && this.goClimb(u)) continue;
+        }
       }
       const t = u.target;
 
@@ -250,8 +297,17 @@ export class Battle {
         u.state = 'move';
         u.facing = turnTowards(u.facing, want, 6 * dt);
         const step = Math.min(s.speed * dt, dist - reach * 0.8);
-        u.x = clamp(u.x + Math.sin(u.facing) * step, -EDGE.x, EDGE.x);
-        u.z = clamp(u.z + Math.cos(u.facing) * step, -EDGE.z, EDGE.z);
+        const go = s.fly ? u.facing : this.aroundTrees(u, u.facing, dist);
+        u.x = clamp(u.x + Math.sin(go) * step, -EDGE.x, EDGE.x);
+        u.z = clamp(u.z + Math.cos(go) * step, -EDGE.z, EDGE.z);
+      }
+    }
+
+    // trees burning down
+    for (const tr of this.trees) {
+      if (tr.alive && tr.burning > 0 && (tr.burning -= dt) <= 0) {
+        tr.alive = false;
+        this.emit({ type: 'treeGone', tree: tr });
       }
     }
 
@@ -279,6 +335,26 @@ export class Battle {
             u.x -= nx * push * 2 * (wu / sum); u.z -= nz * push * 2 * (wu / sum);
             o.x += nx * push * 2 * (wo / sum); o.z += nz * push * 2 * (wo / sum);
           }
+        }
+      }
+    }
+
+    // nobody stands inside a tree trunk: fighters are pushed out and slide round it
+    if (this.trees.length) {
+      for (const u of units) {
+        if (!u.alive || u.stats.fly || (u.climb && u.climb.phase !== 'go')) continue;
+        for (const tr of this.trees) {
+          if (!tr.alive) continue;
+          const dx = u.x - tr.x, dz = u.z - tr.z;
+          const min = TREE.trunk + R(u.stats);
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= min * min) continue;
+          const d = Math.sqrt(d2) || 0.01;
+          const nx = d2 ? dx / d : 1, nz = d2 ? dz / d : 0;
+          // a little sideways too, the way it was going, so nobody gets stuck behind a tree
+          const side = Math.sign(nx * Math.cos(u.facing) - nz * Math.sin(u.facing)) || (u.id % 2 ? 1 : -1);
+          u.x = clamp(tr.x + nx * min - nz * side * 0.05, -EDGE.x, EDGE.x);
+          u.z = clamp(tr.z + nz * min + nx * side * 0.05, -EDGE.z, EDGE.z);
         }
       }
     }
@@ -325,8 +401,9 @@ export class Battle {
       let d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
       // shooters don't all aim at someone who already has enough coming their way
       if (u.stats.shot && o.incoming >= o.hp) d += 400;
-      // monkeys are so annoying that everyone nearby goes after them
+      // monkeys are so annoying that everyone nearby goes after them, even more so up a tree
       if (o.stats.taunt && d < 100) d *= 0.3;
+      if (o.climb && o.climb.phase === 'sit' && d < 225) d *= 0.4;
       if (d < bestD) { bestD = d; best = o; }
     }
     return best;
@@ -351,6 +428,12 @@ export class Battle {
     if (!t || !t.alive) return;
     const dmg = () => s.damage * u.power * (0.8 + 0.4 * this.random());
     if (s.shot) { this.fire(u, t, s.shot, dmg(), s.splash || 0); return; }
+    if (!s.breath && !s.fly && upTree(t)) {
+      // can't reach a monkey up a tree! big fighters shake the tree instead
+      if (s.heavy || R(s) >= 0.75) this.hurtTree(t.climb.tree, dmg(), u.x, u.z);
+      else if (this.random() < 0.35) this.emit({ type: 'tease', unit: t });
+      return;
+    }
     if (s.breath) {
       // a dragon's fire hits everyone in front of it
       const reach = s.reach + R(s);
@@ -363,6 +446,13 @@ export class Battle {
         if (d > R(s) && Math.abs(angleDiff(u.facing, Math.atan2(dx, dz))) > s.breath) continue;
         this.damage(o, u, o === t ? dmg() : dmg() * SPLASH_SHARE, 'fire');
         any = true;
+      }
+      // and sets trees alight
+      for (const tr of this.trees) {
+        if (!tr.alive) continue;
+        const dx = tr.x - u.x, dz = tr.z - u.z;
+        const d = Math.hypot(dx, dz);
+        if (d <= reach + 1 && (d < 1.5 || Math.abs(angleDiff(u.facing, Math.atan2(dx, dz))) <= s.breath + 0.15)) this.igniteTree(tr);
       }
       this.emit({ type: 'breath', unit: u, reach, any });
       return;
@@ -420,7 +510,169 @@ export class Battle {
       this.damage(o, from, damage * SPLASH_SHARE * (1 - 0.5 * Math.min(1, d / radius)), how);
     }
     if (hitAimed) this.damage(aimed, from, damage, how);
+    // trees close by: fire sets them alight, the rest knocks them about
+    for (const tr of this.trees) {
+      if (!tr.alive) continue;
+      const d = Math.hypot(tr.x - x, tr.z - z);
+      if (d > radius + 0.9) continue;
+      if (how === 'fireball') this.igniteTree(tr);
+      else this.hurtTree(tr, d < radius * 0.6 + 0.9 ? damage : damage * SPLASH_SHARE, x, z);
+    }
     this.emit({ type: 'blast', x, z, radius, how });
+  }
+
+  /** A blow to a tree. Enough of them knock it over, away from where they came from. */
+  hurtTree(tree, amount, fromX, fromZ) {
+    if (!tree.alive || tree.burning > 0) return;
+    tree.hp -= amount;
+    if (tree.hp > 0) { this.emit({ type: 'treeHit', tree, amount }); return; }
+    tree.alive = false;
+    const dir = fromX === tree.x && fromZ === tree.z ? this.random() * Math.PI * 2 : Math.atan2(tree.x - fromX, tree.z - fromZ);
+    this.dropClimbers(tree);
+    this.emit({ type: 'treeFall', tree, dir });
+  }
+
+  /** Fire: the tree burns for a little while, then it's gone. */
+  igniteTree(tree) {
+    if (!tree.alive || tree.burning > 0) return;
+    tree.burning = TREE.burnTime;
+    this.dropClimbers(tree);
+    this.emit({ type: 'treeFire', tree, time: TREE.burnTime });
+  }
+
+  /** Monkeys in a tree that's falling or burning jump down. */
+  dropClimbers(tree) {
+    for (const o of tree.perches) if (o && o.alive && o.climb && o.climb.phase !== 'down') this.climbDown(o);
+    for (const o of this.units) if (o.climb && o.climb.tree === tree && o.climb.phase === 'go') this.endClimb(o);
+  }
+
+  /** Picks the nearest free branch on a tree close by. Returns false if there is none. */
+  goClimb(u) {
+    let best = null, bestD = POWERS.climbSeek;
+    for (const tr of this.trees) {
+      if (!tr.alive || tr.burning > 0) continue;
+      if (Math.hypot(tr.x - u.x, tr.z - u.z) > POWERS.climbSeek + TREE.perchR) continue;
+      for (let i = 0; i < TREE.perches; i++) {
+        if (tr.perches[i]) continue;
+        const p = this.perchSpot(tr, i);
+        const d = Math.hypot(p.x - u.x, p.z - u.z);
+        if (d < bestD) { bestD = d; best = { tree: tr, perch: i }; }
+      }
+    }
+    if (!best) { u.climbReady = this.time + 1.5; return false; }
+    best.tree.perches[best.perch] = u;
+    u.climb = { tree: best.tree, perch: best.perch, phase: 'go', t: 0 };
+    return true;
+  }
+
+  /** One step of a monkey's time with a tree. Returns true when that was all it did this step. */
+  climbing(u, dt) {
+    const c = u.climb;
+    const P = POWERS;
+    c.t += dt;
+    if (c.phase === 'go') {
+      // run to the tree
+      const p = this.perchSpot(c.tree, c.perch);
+      const d = Math.hypot(p.x - u.x, p.z - u.z);
+      if (c.t > 5) { this.endClimb(u); return false; }
+      if (d > 0.45) {
+        u.state = 'move';
+        const want = Math.atan2(p.x - u.x, p.z - u.z);
+        u.facing = turnTowards(u.facing, want, 10 * dt);
+        const step = Math.min(u.stats.speed * dt, d);
+        u.x += Math.sin(want) * step;
+        u.z += Math.cos(want) * step;
+        return true;
+      }
+      // up we go
+      u.x = p.x; u.z = p.z;
+      c.phase = 'up'; c.t = 0;
+      u.state = 'climb';
+      u.target = null;
+      this.emit({ type: 'climb', unit: u, tree: c.tree, time: P.climbTime });
+      return true;
+    }
+    if (c.phase === 'up') {
+      u.state = 'climb';
+      if (c.t >= P.climbTime) {
+        c.phase = 'sit'; c.t = 0;
+        u.coconutT = 0.4; u.teaseT = 1.2; u.boredT = 0;
+      }
+      return true;
+    }
+    if (c.phase === 'sit') {
+      u.state = 'tree';
+      // who's close? throw coconuts at them and tease them
+      let near = null, nearD = Infinity;
+      for (const o of this.units) {
+        if (!o.alive || o.team === u.team) continue;
+        const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
+        if (d < nearD) { nearD = d; near = o; }
+      }
+      nearD = Math.sqrt(nearD);
+      if (near) u.facing = turnTowards(u.facing, Math.atan2(near.x - u.x, near.z - u.z), 6 * dt);
+      u.boredT = near && nearD < 20 ? 0 : u.boredT + dt;
+      if ((u.coconutT -= dt) <= 0 && near && nearD < P.coconutReach) {
+        u.coconutT = P.coconutEvery * (0.85 + 0.3 * this.random());
+        this.emit({ type: 'throw', unit: u, time: 0.5 });
+        this.fire(u, near, 'coconut', u.stats.damage * u.power * P.coconutDamage * (0.8 + 0.4 * this.random()), 0);
+      } else if ((u.teaseT -= dt) <= 0 && near && nearD < 14) {
+        u.teaseT = P.teaseEvery * (0.8 + 0.4 * this.random());
+        if (u.coconutT > 0.6) this.emit({ type: 'tease', unit: u });
+      }
+      if (c.t >= P.treeTime || u.boredT > 3) this.climbDown(u);
+      return true;
+    }
+    // jumping down
+    u.state = 'climb';
+    if (c.t >= P.climbDownTime) {
+      this.endClimb(u);
+      u.state = 'idle';
+      u.retarget = 0;
+    }
+    return true;
+  }
+
+  /** Jumps down from the branch to the ground just beyond it. */
+  climbDown(u) {
+    const c = u.climb;
+    if (c.tree.perches[c.perch] === u) c.tree.perches[c.perch] = null;
+    const land = this.perchSpot(c.tree, c.perch, TREE.perchR + 0.9);
+    u.x = clamp(land.x, -EDGE.x, EDGE.x);
+    u.z = clamp(land.z, -EDGE.z, EDGE.z);
+    c.phase = 'down'; c.t = 0;
+    u.state = 'climb';
+    this.emit({ type: 'climbDown', unit: u, time: POWERS.climbDownTime });
+  }
+
+  /** Done with the tree (or gave up on it). */
+  endClimb(u) {
+    const c = u.climb;
+    if (!c) return;
+    if (c.tree.perches[c.perch] === u) c.tree.perches[c.perch] = null;
+    u.climb = null;
+    u.climbReady = this.time + POWERS.climbWait;
+    if (u.state === 'climb' || u.state === 'tree') u.state = 'idle';
+  }
+
+  /** Which way to walk to get past any tree in the way (fighters on foot). */
+  aroundTrees(u, facing, dist) {
+    if (!this.trees.length) return facing;
+    const fx = Math.sin(facing), fz = Math.cos(facing);
+    const clear = TREE.trunk + R(u.stats) + 0.25;
+    let go = facing;
+    for (const tr of this.trees) {
+      if (!tr.alive) continue;
+      const vx = tr.x - u.x, vz = tr.z - u.z;
+      const along = vx * fx + vz * fz;
+      if (along <= 0 || along > 3 || along > dist) continue;
+      const side = vx * fz - vz * fx;
+      if (Math.abs(side) >= clear) continue;
+      const sign = side > 0.02 ? 1 : side < -0.02 ? -1 : (u.id % 2 ? 1 : -1);
+      go = facing - sign * 1.1 * (1 - Math.abs(side) / clear);
+      break;
+    }
+    return go;
   }
 
   summoned(u) {
@@ -456,6 +708,7 @@ export class Battle {
   fireRing(u) {
     const r = u.stats.ring;
     for (const o of this.enemiesNear(u, u.x, u.z, r.radius)) this.damage(o, u, r.damage * u.power * (0.8 + 0.4 * this.random()), 'fire');
+    for (const tr of this.trees) if (tr.alive && Math.hypot(tr.x - u.x, tr.z - u.z) <= r.radius + 0.6) this.igniteTree(tr);
     u.state = 'cast';
     u.busyT = POWERS.castTime;
     this.emit({ type: 'cast', unit: u, time: POWERS.castTime });
@@ -474,7 +727,7 @@ export class Battle {
   damage(t, from, amount, how) {
     if (!t.alive) return;
     // a shield sometimes stops a blow, arrow or bullet that comes from the front
-    if (t.stats.block && (how === 'melee' || how === 'arrow' || how === 'bullet') && t.state !== 'frozen' && this.random() < t.stats.block) {
+    if (t.stats.block && (how === 'melee' || how === 'arrow' || how === 'bullet' || how === 'coconut') && t.state !== 'frozen' && this.random() < t.stats.block) {
       const toward = Math.atan2(from.x - t.x, from.z - t.z);
       if (Math.abs(angleDiff(t.facing, toward)) < 1.2) {
         this.emit({ type: 'block', unit: t, from, how });
@@ -499,6 +752,7 @@ export class Battle {
     if (t.hp <= 0) {
       t.hp = 0;
       t.alive = false;
+      if (t.climb) this.endClimb(t);
       t.state = 'dead';
       t.target = null;
       t.frozenUntil = 0;
@@ -541,6 +795,9 @@ export class Battle {
 }
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/** Up a tree, out of reach of swords and teeth (climbing up counts). */
+function upTree(u) { return !!u.climb && (u.climb.phase === 'up' || u.climb.phase === 'sit'); }
 
 function angleDiff(a, b) {
   let d = b - a;

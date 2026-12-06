@@ -319,6 +319,13 @@ const SOUNDS = {
     s.tone(o, t + 0.09, { from: 2800, to: 3900, dur: 0.07, vol: 0.06 });
   }, { max: 2 }),
 
+  bonk: Object.assign((s, o, t) => {
+    // a coconut on the head: a hollow wooden "tok"
+    s.tone(o, t, { type: 'sine', from: 820, to: 560, dur: 0.12, vol: 0.32, attack: 0.002 });
+    s.tone(o, t, { type: 'triangle', from: 410, to: 300, dur: 0.09, vol: 0.18, attack: 0.002 });
+    s.noise(o, t, { dur: 0.03, vol: 0.15, from: 1800, q: 2 });
+  }, { max: 2 }),
+
   oohooh: Object.assign((s, o, t) => {
     // a cheeky monkey
     for (const [dt, f] of [[0, 520], [0.16, 700], [0.32, 520]]) s.tone(o, t + dt, { type: 'triangle', from: f, to: f * 1.4, dur: 0.13, vol: 0.12 });
