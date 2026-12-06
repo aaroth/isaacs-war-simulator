@@ -2,15 +2,15 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=4';
-import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, makePortraits } from './fighters.js?v=4';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=4';
-import { Setup, plural } from './setup.js?v=4';
-import { BattleView } from './battle-view.js?v=4';
-import { Meet } from './meet.js?v=4';
-import { Quality } from './quality.js?v=4';
-import { Sound } from './sound.js?v=4';
-import { Confetti } from './effects.js?v=4';
+import { buildBattlefield } from './battlefield.js?v=5';
+import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=5';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=5';
+import { Setup, plural } from './setup.js?v=5';
+import { BattleView } from './battle-view.js?v=5';
+import { Meet } from './meet.js?v=5';
+import { Quality } from './quality.js?v=5';
+import { Sound } from './sound.js?v=5';
+import { Confetti } from './effects.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -117,9 +117,14 @@ function goMeet() {
   screen = 'meet';
   show('setupUI', false); show('meetUI', true);
   $('meetBtn').hidden = true;
-  meet.enter();
+  showTier(meet.tier);
+}
+
+function showTier(i) {
+  const v = meet.enter(i);
   markMove('idle');
-  setView(0, 8, 17, new THREE.Vector3(0, 1.1, 0));
+  setView(0, v.y, v.z, new THREE.Vector3(0, v.targetY, v.targetZ));
+  document.querySelectorAll('#tiers button').forEach((b) => b.classList.toggle('on', +b.dataset.tier === i));
 }
 
 function setSpeed(s) {
@@ -210,6 +215,14 @@ $('stopBtn').addEventListener('click', goSetup);
 $('againBtn').addEventListener('click', () => startBattle(lastPlacements));
 $('teamsBtn').addEventListener('click', goSetup);
 
+TIERS.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.dataset.tier = i;
+  b.textContent = `${t.name} tier`;
+  b.title = t.kinds.map((k) => KINDS[k].label).join(', ');
+  b.addEventListener('click', () => showTier(i));
+  $('tiers').appendChild(b);
+});
 $('meetBtn').addEventListener('click', goMeet);
 $('meetBack').addEventListener('click', goSetup);
 document.querySelectorAll('#moves button').forEach((b) => b.addEventListener('click', () => {
@@ -321,7 +334,7 @@ loading
     await new Promise((r) => setTimeout(r, wait));
     $('hud').hidden = false;
     $('loading').classList.add('gone');
-    window.__war = { frame, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed };
+    window.__war = { frame, meet: () => meet, showTier, KINDS, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed };
     requestAnimationFrame(tick);
   })
   .catch(loadFailed);

@@ -6,12 +6,18 @@ Fighters and arrows
   License: Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
   Trimmed and recoloured for this game (tools/build_war_models.py in the source folder).
 
+Attack dog, gorilla, monkey, dinosaur, dragon, ice giant, tank and the king's crown
+  by Quaternius, https://quaternius.com (Ultimate Animated Animals, Ultimate Monsters,
+  Animated Dinosaurs and other packs), downloaded from https://poly.pizza/u/Quaternius
+  License: Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
+  Recoloured for this game: the gorilla is a Yeti, the monkey is a Monkroose, the ice giant is a Yeti.
+
 3D engine
   three.js 0.170.0, https://threejs.org (MIT License, see vendor/THREE-LICENSE.txt)
 
 Letters
   Luckiest Guy by Astigmatic, from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)
 
-Everything else (the battlefield, bow, team colours, zombie and vampire looks) was made for this game.
+Everything else (the battlefield, bow, gun, sceptre, halo, birds, phoenix, team colours, zombie and vampire looks) was made for this game.
 
 Sound effects: made in the browser by the game's own code (js/sound.js); no sound files.

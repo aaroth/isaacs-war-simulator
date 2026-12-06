@@ -28,7 +28,7 @@ export const POWERS = {
   dodgeWait: 4.5,       // seconds before it can jump back again
 };
 
-export const MAX_PER_TEAM = 100;
+export const MAX_PER_TEAM = 200;
 const EDGE = { x: 66, z: 42 };   // fighters stay inside this
 const BODY = 0.5;            // radius of a fighter, for bumping into each other
 const RETARGET = 0.6;        // seconds between looking for the nearest enemy

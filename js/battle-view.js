@@ -1,9 +1,10 @@
 // Shows a battle: one 3D fighter for each fighter in the rules, playing the right animation
 // for what the rules say is happening, plus arrows, sparks and health bars.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=4';
-import { Fighter, TEAMS } from './fighters.js?v=4';
-import { Arrows, Sparks, HealthBars, RingField, Dust } from './effects.js?v=4';
+import { heightAt } from './battlefield.js?v=5';
+import { Fighter, TEAMS } from './fighters.js?v=5';
+import { Arrows, Sparks, HealthBars, RingField, Dust } from './effects.js?v=5';
+import { MAX_PER_TEAM } from './sim.js?v=5';
 
 const BAR_COLORS = { red: new THREE.Color('#ff5a4a'), blue: new THREE.Color('#4a95ff') };
 const RING_COLORS = { red: new THREE.Color(TEAMS.red.ring), blue: new THREE.Color(TEAMS.blue.ring) };
@@ -14,8 +15,8 @@ export class BattleView {
     this.lib = lib;
     this.arrows = new Arrows(scene, lib.arrow);
     this.sparks = new Sparks(scene);
-    this.bars = new HealthBars(scene, 220);
-    this.rings = new RingField(scene, 220);
+    this.bars = new HealthBars(scene, MAX_PER_TEAM * 2 + 20);
+    this.rings = new RingField(scene, MAX_PER_TEAM * 2 + 20);
     this.dust = new Dust(scene);
     this.sound = null;   // set by the game: plays the sound effects
     this.ringList = [];

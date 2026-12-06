@@ -1,8 +1,9 @@
-// "Meet the fighters": one of each fighter on both teams, with buttons to try their moves.
+// "Meet the fighters": one tier of Isaac's tier list at a time, each kind on both teams,
+// with buttons to try their moves.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=4';
-import { Fighter, KIND_ORDER } from './fighters.js?v=4';
-import { Arrows } from './effects.js?v=4';
+import { heightAt } from './battlefield.js?v=5';
+import { Fighter, KINDS, TIERS } from './fighters.js?v=5';
+import { Arrows } from './effects.js?v=5';
 
 export class Meet {
   constructor(scene, camera, lib, labelBox) {
@@ -15,16 +16,34 @@ export class Meet {
     this.move = 'idle';
     this.timers = [];
     this.active = false;
+    this.tier = 0;
     this.sound = null;   // set by the game
   }
 
-  enter() {
+  /** How much room a kind needs around it. */
+  room(kind) {
+    const info = KINDS[kind];
+    const tall = this.lib.tops[kind] - (info.fly || 0);
+    return Math.max(1.5, tall * 0.55, this.lib.lengths[kind] * 0.55);
+  }
+
+  /** Shows one tier. Returns where the camera should be to see it all. */
+  enter(tier = this.tier) {
+    if (this.active) this.clearFighters();
     this.active = true;
-    KIND_ORDER.forEach((kind, i) => {
-      const z = (i - 1.5) * 3.2;
-      const r = this.spawn(kind, 'red', -3.4, z, Math.PI / 2);
-      const b = this.spawn(kind, 'blue', 3.4, z, -Math.PI / 2);
+    this.tier = tier;
+    const kinds = TIERS[tier].kinds;
+    // each kind gets its own little duel, red facing blue; the duels stand side by side
+    const gaps = kinds.map((k) => Math.max(2.2, this.room(k) * 1.15 + 0.9));
+    const widths = gaps.map((g, i) => g * 2 + this.room(kinds[i]) * 2);
+    const total = widths.reduce((a, b) => a + b, 0) + (kinds.length - 1) * 1.5;
+    let x = -total / 2;
+    kinds.forEach((kind, i) => {
+      const cx = x + widths[i] / 2;
+      const r = this.spawn(kind, 'red', cx - gaps[i], 0, Math.PI / 2);
+      const b = this.spawn(kind, 'blue', cx + gaps[i], 0, -Math.PI / 2);
       r.foe = b; b.foe = r;
+      x += widths[i] + 1.5;
     });
     this.labelBox.innerHTML = '';
     for (const f of this.fighters) {
@@ -35,16 +54,24 @@ export class Meet {
       f.label = el;
     }
     this.doMove('idle');
+    const top = Math.max(...kinds.map((k) => this.lib.tops[k]));
+    const d = Math.max(total * 0.82, top * 2.2, 8) + 1;
+    // look at a spot a little in front of the fighters, so they stand above the buttons
+    return { y: d * 0.32 + top * 0.25, z: d, targetY: top * 0.3, targetZ: d * 0.12 };
   }
 
-  exit() {
-    this.active = false;
+  clearFighters() {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     for (const f of this.fighters) { this.scene.remove(f.group); f.mixer.stopAllAction(); }
     this.fighters = [];
     this.arrows.clear();
     this.labelBox.innerHTML = '';
+  }
+
+  exit() {
+    this.active = false;
+    this.clearFighters();
   }
 
   spawn(kind, team, x, z, facing) {
@@ -65,7 +92,7 @@ export class Meet {
     this.timers = [];
     this.fighters.forEach((f, i) => {
       f.attackCount = 0;
-      if (move === 'attack') this.later(() => this.attack(f), (i % 2) * 450 + Math.floor(i / 2) * 120);
+      if (move === 'attack' || move === 'special') this.later(() => this.attack(f), (i % 2) * 450 + Math.floor(i / 2) * 120);
       else this.startMove(f, move);
     });
   }
@@ -83,18 +110,25 @@ export class Meet {
   }
 
   attack(f) {
-    const list = f.info.attacks;
-    const name = list[f.attackCount % list.length];
-    f.attackCount++;
+    const k = f.info;
+    let name;
+    if (this.move === 'special' && k.special) name = k.special;
+    else {
+      name = k.attacks[f.attackCount % k.attacks.length];
+      f.attackCount++;
+    }
     f.play(name, { once: true, restart: true, fade: 0.12 });
-    if (f.info.ranged) this.later(() => this.shoot(f, f.foe), 420);
-    else if (this.sound) this.later(() => this.sound.play(f.kind === 'zombie' ? 'chomp' : f.kind === 'human' ? 'clang' : 'thud', f.group.position, 0.5), 380);
+    if (f.kind === 'skeleton' && name === k.attacks[0]) this.later(() => this.shoot(f, f.foe), 420);
+    else if (this.sound) {
+      const snd = { zombie: 'chomp', dog: 'chomp', dinosaur: 'chomp', human: 'clang', king: 'clang', gunman: 'pop', tank: 'thud' }[f.kind] || 'thud';
+      this.later(() => this.sound.play(snd, f.group.position, 0.5), 380);
+    }
   }
 
   finished(f) {
-    if (this.move === 'attack') {
+    if (this.move === 'attack' || this.move === 'special') {
       f.play(f.info.idle, { fade: 0.15 });
-      this.later(() => { if (this.move === 'attack') this.attack(f); }, 300 + Math.random() * 500);
+      this.later(() => { if (this.move === 'attack' || this.move === 'special') this.attack(f); }, 300 + Math.random() * 500);
     } else if (this.move === 'hit') {
       f.play(f.info.idle, { fade: 0.3 });
     }
@@ -115,7 +149,7 @@ export class Meet {
     const w = window.innerWidth, h = window.innerHeight;
     const head = new THREE.Vector3();
     for (const f of this.fighters) {
-      head.copy(f.group.position); head.y += 2.75;
+      head.copy(f.group.position); head.y += f.top + 0.35;
       head.project(this.camera);
       const vis = head.z < 1;
       f.label.style.display = vis ? '' : 'none';

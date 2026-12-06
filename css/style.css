@@ -144,3 +144,4 @@ b.red { color: #ff8a7d; } b.blue { color: #8fb8ff; }
 .countdown.pop { animation: countpop .9s ease-out both; }
 @keyframes countpop { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
   70% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(.95); opacity: 0; } }
+.buttons.tiers button { font-family: 'Luckiest Guy', 'Arial Black', sans-serif; font-weight: 400; letter-spacing: .03em; }
