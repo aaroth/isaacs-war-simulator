@@ -6,7 +6,7 @@
 <title>Isaacs war simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke-linecap='round' stroke-width='3'%3E%3Cline x1='6' y1='6' x2='24' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='26' y1='6' x2='8' y2='24' stroke='%23d9dde3'/%3E%3Cline x1='19' y1='27' x2='27' y2='19' stroke='%23b8862b'/%3E%3Cline x1='13' y1='27' x2='5' y2='19' stroke='%23b8862b'/%3E%3C/g%3E%3C/svg%3E">
 <!-- Raise ?v= on the file links whenever the game is published, so browsers fetch matching new files. -->
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -36,6 +36,7 @@
   <div class="topbar">
     <span class="brand">Isaacs war simulator</span>
     <button id="meetBtn" class="pill">Meet the fighters</button>
+    <button id="shopBtn" class="pill gold" title="Buy fighters and upgrades with your points"><span class="star">★</span> <b id="pointsVal">0</b> points · Shop</button>
     <span class="spacer"></span>
     <button id="soundBtn" class="pill" title="Turn the sound on or off">Sound: on</button>
     <button id="gfxBtn" class="pill" title="Lower graphics run faster on slow computers">Graphics: auto</button>
@@ -61,6 +62,12 @@
           <button id="fewer" aria-label="Fewer">−</button>
           <b id="countVal">5</b>
           <button id="more" aria-label="More">+</button>
+        </div>
+        <div class="stepper starpick" id="starPick" hidden>
+          <span>Upgrade</span>
+          <button data-stars="1" title="Normal">★</button>
+          <button data-stars="2" title="Stronger">★★</button>
+          <button data-stars="3" title="Strongest">★★★</button>
         </div>
         <button id="eraserBtn">Eraser</button>
         <button id="undoBtn">Undo</button>
@@ -89,10 +96,22 @@
     </div>
   </section>
 
+  <!-- guess who will win -->
+  <section id="voteUI" class="winpanel vote" hidden>
+    <h2>Who will win?</h2>
+    <p>Guess right and you get <b class="gold">10 points</b> to buy new fighters!</p>
+    <div class="buttons">
+      <button class="big votebtn red" data-vote="red">Red team</button>
+      <button class="big votebtn blue" data-vote="blue">Blue team</button>
+    </div>
+    <div class="buttons small"><button id="voteSkip">Just watch</button><button id="voteBack">Back</button></div>
+  </section>
+
   <!-- who won -->
   <section id="winUI" class="winpanel" hidden>
     <h2 id="winTitle">Red team wins!</h2>
     <p id="winText"></p>
+    <p id="guessText" class="guess" hidden></p>
     <div class="buttons">
       <button id="againBtn" class="big">Fight again</button>
       <button id="teamsBtn" class="big">Change teams</button>
@@ -117,8 +136,55 @@
       <div class="buttons"><button id="meetBack" class="big">Back to the battlefield</button></div>
     </div>
   </section>
+ 
+  <!-- the shop -->
+  <section id="shopUI" class="modal" hidden>
+    <div class="sheet">
+      <header>
+        <h2>Shop</h2>
+        <span class="bank"><span class="star">★</span> <b id="shopPoints">0</b> points</span>
+        <span class="spacer"></span>
+        <button id="makeBtn" class="makebtn">Make your own fighter</button>
+        <button id="shopClose" class="close" aria-label="Close">✕</button>
+      </header>
+      <p class="sub">Before each battle, guess who will win. A right guess earns 10 points. Fighters you buy are yours to keep, for both teams.</p>
+      <div id="shopList"></div>
+    </div>
+  </section>
+
+  <!-- make your own fighter -->
+  <section id="makerUI" class="modal" hidden>
+    <div class="sheet maker">
+      <header>
+        <h2 id="makerTitle">Make your own fighter</h2>
+        <span class="spacer"></span>
+        <button id="makerClose" class="close" aria-label="Close">✕</button>
+      </header>
+      <div class="mk-grid">
+        <div class="mk-side">
+          <img id="mkPic" alt="">
+          <p id="mkWorth"></p>
+          <p id="mkFair" class="sub"></p>
+          <button id="mkTest">How strong is it?</button>
+        </div>
+        <div class="mk-form">
+          <label class="mk-row"><span>Name</span><input id="mkName" maxlength="18" placeholder="Type a name" autocomplete="off"></label>
+          <div class="mk-row"><span>Body</span><div id="mkBodies" class="chips bodies"></div></div>
+          <div class="mk-row"><span>Colour</span><div id="mkColors" class="chips"></div></div>
+          <label class="mk-row"><span>Size</span><input type="range" id="mkSize" min="0.6" max="2" step="0.1"><b id="mkv_size"></b></label>
+          <div class="mk-row"><span>Attack</span><div id="mkAttacks" class="chips"></div></div>
+          <div class="mk-row"><span>Powers</span><div id="mkExtras" class="chips"></div></div>
+          <label class="mk-row"><span>Health</span><input type="range" id="mk_health" min="1" max="10" step="1"><b id="mkv_health"></b></label>
+          <label class="mk-row"><span>Strength</span><input type="range" id="mk_power" min="1" max="10" step="1"><b id="mkv_power"></b></label>
+          <label class="mk-row"><span>Speed</span><input type="range" id="mk_speed" min="1" max="10" step="1"><b id="mkv_speed"></b></label>
+          <label class="mk-row"><span>Price</span><input type="number" id="mkPrice" min="0" max="99999" step="10"><em>points to buy it</em></label>
+        </div>
+      </div>
+      <footer><button id="mkSave" class="big">Save my fighter</button></footer>
+    </div>
+  </section>
 </div>
 
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

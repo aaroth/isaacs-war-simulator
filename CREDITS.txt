@@ -5,6 +5,7 @@ Fighters and arrows
   by Kay Lousberg, www.kaylousberg.com
   License: Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
   Trimmed and recoloured for this game (tools/build_war_models.py in the source folder).
+  The pirate is the Rogue and the spear man is the Knight.
 
 Attack dog, gorilla, monkey, dinosaur, dragon, ice giant, tank and the king's crown
   by Quaternius, https://quaternius.com (Ultimate Animated Animals, Ultimate Monsters,
@@ -18,6 +19,7 @@ Attack dog, gorilla, monkey, dinosaur, dragon, ice giant, tank and the king's cr
 Letters
   Luckiest Guy by Astigmatic, from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)
 
-Everything else (the battlefield, bow, gun, sceptre, halo, birds, phoenix, team colours, zombie and vampire looks) was made for this game.
+Everything else (the battlefield, bow, gun, sceptre, halo, birds, phoenix, cutlass, pirate hat, spear, bombs,
+cannon shells, fireballs, fire, lightning, ice, team colours, upgrade stars, zombie and vampire looks) was made for this game.
 
 Sound effects: made in the browser by the game's own code (js/sound.js); no sound files.

@@ -2,15 +2,20 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=5';
-import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=5';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=5';
-import { Setup, plural } from './setup.js?v=5';
-import { BattleView } from './battle-view.js?v=5';
-import { Meet } from './meet.js?v=5';
-import { Quality } from './quality.js?v=5';
-import { Sound } from './sound.js?v=5';
-import { Confetti } from './effects.js?v=5';
+import { buildBattlefield } from './battlefield.js?v=6';
+import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=6';
+import { Store, VOTE_PRIZE } from './store.js?v=6';
+import { Shop } from './shop.js?v=6';
+import { Maker } from './maker.js?v=6';
+import { registerCustom, unregisterCustom } from './custom.js?v=6';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=6';
+import { Setup, plural } from './setup.js?v=6';
+import { escapeHtml } from './shop.js?v=6';
+import { BattleView } from './battle-view.js?v=6';
+import { Meet } from './meet.js?v=6';
+import { Quality } from './quality.js?v=6';
+import { Sound } from './sound.js?v=6';
+import { Confetti } from './effects.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -72,7 +77,8 @@ const confetti = new Confetti(scene);
 
 // ---- the screens --------------------------------------------------------
 let screen = 'loading';     // 'setup', 'battle', 'meet'
-let setup, view, meet, quality;
+let setup, view, meet, quality, store, shop, maker, portraits;
+let vote = null;             // the team the player guessed would win, or null
 let battle = null;
 let lastPlacements = null;
 let speed = 1;
@@ -89,10 +95,28 @@ function goSetup() {
   if (view) view.clear();
   battle = null;
   screen = 'setup';
-  show('setupUI', true); show('battleUI', false); show('winUI', false); show('meetUI', false);
+  show('setupUI', true); show('battleUI', false); show('winUI', false); show('meetUI', false); show('voteUI', false);
   $('meetBtn').hidden = false;
+  $('shopBtn').hidden = false;
   setup.enter();
   OVERVIEW();
+}
+
+/** Before each battle: who will win? */
+function askVote(placements) {
+  lastPlacements = placements;
+  show('setupUI', false); show('winUI', false); show('voteUI', true);
+  $('meetBtn').hidden = true;
+  $('shopBtn').hidden = true;
+  setup.hidePreview();
+  setup.active = false;   // no placing fighters while choosing
+}
+
+function voted(team) {
+  vote = team;
+  if (team) sound.play('pop');
+  show('voteUI', false);
+  startBattle(lastPlacements);
 }
 
 function startBattle(placements) {
@@ -107,8 +131,9 @@ function startBattle(placements) {
   shownCount = '';
   setSpeed(1);
   setView(0, 46, 50, new THREE.Vector3(0, 0, 6));
-  show('setupUI', false); show('battleUI', true); show('winUI', false); show('meetUI', false);
+  show('setupUI', false); show('battleUI', true); show('winUI', false); show('meetUI', false); show('voteUI', false);
   $('meetBtn').hidden = true;
+  $('shopBtn').hidden = true;
   updateScore();
 }
 
@@ -117,7 +142,7 @@ function goMeet() {
   screen = 'meet';
   show('setupUI', false); show('meetUI', true);
   $('meetBtn').hidden = true;
-  showTier(meet.tier);
+  showTier(Math.min(meet.tier, TIERS.length - 1));
 }
 
 function showTier(i) {
@@ -150,7 +175,7 @@ function updateScore() {
 
 function listSurvivors(team) {
   const s = view.survivors(team);
-  const parts = KIND_ORDER.filter((k) => s[k]).map((k) => `${s[k]} ${plural(k, s[k])}`);
+  const parts = Object.keys(s).map((k) => `${s[k]} ${plural(k, s[k])}`);
   if (parts.length <= 1) return parts.join('');
   return parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
 }
@@ -173,21 +198,57 @@ function showWinner() {
     for (const u of battle.units) if (u.alive && u.team === w) { x += u.x; z += u.z; n++; }
     confetti.start([TEAMS[w].ring, TEAMS[w].color, '#ffd75e', '#ffffff'], { x: x / n, z: z / n });
   }
+  // the guess: right guesses earn points
+  const g = $('guessText');
+  g.hidden = !vote;
+  if (vote) {
+    const name = vote === 'red' ? 'Red' : 'Blue';
+    if (vote === w) {
+      store.addPoints(VOTE_PRIZE);
+      g.className = 'guess right';
+      g.innerHTML = `You guessed ${name}. You were right! <span class="plus">+${VOTE_PRIZE} points</span>`;
+      setTimeout(() => sound.play('coin'), 600);
+      const pill = $('shopBtn');
+      pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump');
+    } else {
+      g.className = 'guess wrong';
+      g.textContent = w === 'tie' ? `You guessed ${name}, but nobody won. No points this time.` : `You guessed ${name}. Not this time! Try again.`;
+    }
+  }
+  vote = null;
   show('winUI', true);
 }
 
 // ---- buttons --------------------------------------------------------------
-function buildKindButtons(portraits) {
+/** The kinds the player owns, cheapest first, then Isaac's own. */
+function ownedKinds() {
+  const all = [...KIND_ORDER, ...store.custom.map((c) => c.id).filter((k) => KINDS[k])];
+  return all.filter((k) => store.owns(k));
+}
+
+function buildKindButtons() {
   const box = $('kinds');
   box.innerHTML = '';
-  for (const kind of KIND_ORDER) {
+  const kinds = ownedKinds();
+  if (!kinds.includes(setup.kind)) setup.kind = kinds[0];
+  box.classList.toggle('many', kinds.length > 8);
+  for (const kind of kinds) {
     const b = document.createElement('button');
     b.className = 'kind';
     b.dataset.kind = kind;
-    b.innerHTML = `<img alt="" src="${portraits[kind]}"><span>${KINDS[kind].label}</span><small>${KINDS[kind].power}</small>`;
+    const stars = store.maxStars(kind);
+    b.title = `${KINDS[kind].label}: ${KINDS[kind].power}`;
+    b.innerHTML = `<img alt="" src="${portraits[kind]}"><span>${escapeHtml(KINDS[kind].label)}</span><small>${escapeHtml(KINDS[kind].power)}</small>`
+      + (stars > 1 ? `<span class="stars">${'★'.repeat(stars)}</span>` : '');
     b.addEventListener('click', () => { setup.kind = kind; setup.eraser = false; markTools(); });
     box.appendChild(b);
   }
+  const more = document.createElement('button');
+  more.className = 'kind more';
+  more.innerHTML = '<span class="big">★</span><span>Get more fighters</span>';
+  more.addEventListener('click', openShop);
+  box.appendChild(more);
+  markTools();
 }
 
 function markTools() {
@@ -196,6 +257,50 @@ function markTools() {
   $('countVal').textContent = setup.count;
   $('fewer').disabled = setup.count <= 1;
   $('more').disabled = setup.count >= 10;
+  // upgrades: pick how many stars this group gets
+  const max = store.maxStars(setup.kind);
+  setup.stars = Math.min(setup.stars, Math.max(1, max));
+  $('starPick').hidden = max <= 1;
+  document.querySelectorAll('#starPick button').forEach((b) => {
+    b.hidden = +b.dataset.stars > max;
+    b.classList.toggle('on', +b.dataset.stars === setup.stars);
+  });
+}
+
+function showPoints() {
+  $('pointsVal').textContent = store.points;
+}
+
+function openShop() {
+  if (screen !== 'setup' && screen !== 'meet') return;
+  setup.hidePreview();
+  shop.open();
+}
+
+/** Isaac saved a fighter he made (new, or changed). */
+function savedCustom(def, editing) {
+  store.saveCustom(def);
+  if (editing) setup.removeKind(def.id);   // the old look is gone: take those groups off the field
+  registerCustom(lib, def);
+  Object.assign(portraits, makePortraits(renderer, lib, scene.environment, [def.id]));
+  renderer.render(scene, camera);
+  buildTierButtons();
+  buildKindButtons();
+  shop.open();
+  const card = document.querySelector(`#shopList .card[data-kind="${def.id}"]`);
+  if (card) { card.classList.add('flash'); card.scrollIntoView({ block: 'center' }); }
+}
+
+function deleteCustom(id) {
+  const def = store.custom.find((c) => c.id === id);
+  if (!def || !window.confirm(`Delete ${def.name}? This can't be undone.`)) return;
+  setup.removeKind(id);
+  store.removeCustom(id);
+  unregisterCustom(lib, id);
+  if (meet.tier >= TIERS.length) meet.tier = 0;
+  buildTierButtons();
+  buildKindButtons();
+  shop.render();
 }
 
 function markMove(move) {
@@ -208,21 +313,29 @@ $('eraserBtn').addEventListener('click', () => { setup.eraser = !setup.eraser; m
 $('undoBtn').addEventListener('click', () => setup.undo());
 $('clearBtn').addEventListener('click', () => setup.clear());
 $('randomBtn').addEventListener('click', () => setup.randomArmies());
-$('fightBtn').addEventListener('click', () => { if (!$('fightBtn').disabled) startBattle(setup.placements()); });
+$('fightBtn').addEventListener('click', () => { if (!$('fightBtn').disabled) askVote(setup.placements()); });
+document.querySelectorAll('#voteUI [data-vote]').forEach((b) => b.addEventListener('click', () => voted(b.dataset.vote)));
+$('voteSkip').addEventListener('click', () => voted(null));
+$('voteBack').addEventListener('click', goSetup);
+document.querySelectorAll('#starPick button').forEach((b) => b.addEventListener('click', () => { setup.stars = +b.dataset.stars; setup.eraser = false; markTools(); }));
+$('shopBtn').addEventListener('click', openShop);
 
 document.querySelectorAll('#speeds [data-speed]').forEach((b) => b.addEventListener('click', () => setSpeed(+b.dataset.speed)));
 $('stopBtn').addEventListener('click', goSetup);
-$('againBtn').addEventListener('click', () => startBattle(lastPlacements));
+$('againBtn').addEventListener('click', () => { confetti.stop(); askVote(lastPlacements); });
 $('teamsBtn').addEventListener('click', goSetup);
 
-TIERS.forEach((t, i) => {
-  const b = document.createElement('button');
-  b.dataset.tier = i;
-  b.textContent = `${t.name} tier`;
-  b.title = t.kinds.map((k) => KINDS[k].label).join(', ');
-  b.addEventListener('click', () => showTier(i));
-  $('tiers').appendChild(b);
-});
+function buildTierButtons() {
+  $('tiers').innerHTML = '';
+  TIERS.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.dataset.tier = i;
+    b.textContent = t.custom ? 'My fighters' : `${t.name} tier`;
+    b.title = t.kinds.map((k) => KINDS[k].label).join(', ');
+    b.addEventListener('click', () => showTier(i));
+    $('tiers').appendChild(b);
+  });
+}
 $('meetBtn').addEventListener('click', goMeet);
 $('meetBack').addEventListener('click', goSetup);
 document.querySelectorAll('#moves button').forEach((b) => b.addEventListener('click', () => {
@@ -231,6 +344,11 @@ document.querySelectorAll('#moves button').forEach((b) => b.addEventListener('cl
 }));
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (maker && maker.isOpen) { maker.close(); return; }
+    if (shop && shop.isOpen) { shop.close(); return; }
+  }
+  if (e.target.closest && e.target.closest('input')) return;
   if (screen !== 'battle') return;
   if (e.key === ' ') { setSpeed(speed === 0 ? 1 : 0); e.preventDefault(); }
 });
@@ -309,8 +427,14 @@ function frame(rawDt) {
 const started = performance.now();
 loading
   .then(async () => {
-    const portraits = makePortraits(renderer, lib, scene.environment);
+    store = new Store();
+    // Isaac's own fighters, saved last time
+    for (const def of store.custom) {
+      try { registerCustom(lib, def); } catch (err) { console.warn('could not make', def, err); }
+    }
+    portraits = makePortraits(renderer, lib, scene.environment, [...KIND_ORDER, ...store.custom.map((c) => c.id).filter((k) => KINDS[k])]);
     setup = new Setup({ scene, camera, canvas, lib, controls, tip: $('cursorTip'), onChange: updateSetupCounts });
+    setup.allowed = ownedKinds;
     view = new BattleView(scene, lib);
     view.camera = camera;
     view.sound = sound;
@@ -322,10 +446,22 @@ loading
     quality.onChange = () => { $('gfxBtn').textContent = quality.label(); };
     quality.onChange();
     $('gfxBtn').addEventListener('click', () => quality.cycle());
-    meet = new Meet(scene, camera, lib, $('labels'));
+    meet = new Meet(scene, camera, lib, $('labels'), view);
     meet.sound = sound;
-    buildKindButtons(portraits);
-    markTools();
+    shop = new Shop({ store, portraits, sound, hooks: {
+      onChange: () => buildKindButtons(),
+      onMake: () => { shop.close(); maker.open(); },
+      onEdit: (id) => { shop.close(); maker.open(store.custom.find((c) => c.id === id)); },
+      onDelete: deleteCustom,
+    } });
+    maker = new Maker({ lib, renderer, environment: scene.environment, portraits, sound, hooks: {
+      onSave: savedCustom,
+      redraw: () => renderer.render(scene, camera),
+    } });
+    store.onChange(showPoints);
+    showPoints();
+    buildTierButtons();
+    buildKindButtons();
     $('barFill').style.width = '100%';
     goSetup();
     renderer.compile(scene, camera);
@@ -334,7 +470,7 @@ loading
     await new Promise((r) => setTimeout(r, wait));
     $('hud').hidden = false;
     $('loading').classList.add('gone');
-    window.__war = { frame, meet: () => meet, showTier, KINDS, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed };
+    window.__war = { frame, meet: () => meet, showTier, KINDS, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, store, shop, maker, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed, askVote, voted, buildKindButtons };
     requestAnimationFrame(tick);
   })
   .catch(loadFailed);

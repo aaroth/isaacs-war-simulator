@@ -1,6 +1,6 @@
 // Things that fly and flash: arrows, hit sparks, and health bars over the fighters' heads.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=5';
+import { heightAt } from './battlefield.js?v=6';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const GRAVITY = 14;
@@ -108,7 +108,7 @@ function sparkTexture() {
 
 /** Quick flashes where blows land. Not gory: a puff of light, nothing more. */
 export class Sparks {
-  constructor(scene, size = 48) {
+  constructor(scene, size = 96) {
     this.items = [];
     const tex = sparkTexture();
     for (let i = 0; i < size; i++) {
@@ -163,12 +163,13 @@ export class RingField {
     scene.add(this.mesh);
   }
 
-  /** list: [{ x, y, z, color: THREE.Color }] */
+  /** list: [{ x, y, z, color: THREE.Color, size (optional), gold (optional) }] */
   set(list) {
     const n = Math.min(list.length, this.max);
     for (let i = 0; i < n; i++) {
       const r = list[i];
-      this.m.makeTranslation(r.x, r.y + 0.04, r.z);
+      const k = r.size || 1;
+      this.m.makeScale(k, 1, k).setPosition(r.x, r.y + 0.04, r.z);
       this.mesh.setMatrixAt(i, this.m);
       this.mesh.setColorAt(i, r.color);
     }
@@ -241,7 +242,7 @@ export class HealthBars {
 
 /** Little clouds of dust when fighters fall, jump back or get up. */
 export class Dust {
-  constructor(scene, size = 32) {
+  constructor(scene, size = 64) {
     this.items = [];
     const tex = sparkTexture();
     for (let i = 0; i < size; i++) {
@@ -253,10 +254,11 @@ export class Dust {
     this.next = 0;
   }
 
-  puff(x, y, z, size = 1.6, time = 0.8, count = 3) {
+  puff(x, y, z, size = 1.6, time = 0.8, count = 3, color = '#c2ad86') {
     for (let k = 0; k < count; k++) {
       const it = this.items[this.next];
       this.next = (this.next + 1) % this.items.length;
+      it.s.material.color.set(color);
       it.s.position.set(x + (Math.random() - 0.5) * size * 0.6, y + 0.25, z + (Math.random() - 0.5) * size * 0.6);
       it.s.visible = true;
       it.life = 0;
@@ -351,4 +353,274 @@ export class Confetti {
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+}
+
+// ---- milestone 6: what the new mobs' powers look like ---------------------------------------
+
+function glowSprite(tex, color, size) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  }));
+  s.scale.setScalar(size);
+  s.renderOrder = 3;
+  return s;
+}
+
+/**
+ * Everything that flies that isn't an arrow: bullets, cannon shells, fireballs and bombs.
+ * Like arrows, each follows an arc from start to end on the battle rules' own clock.
+ */
+export class Shots {
+  constructor(scene, flames) {
+    this.scene = scene;
+    this.flames = flames;
+    this.list = [];
+    this.pools = {};
+    this.tex = sparkTexture();
+  }
+
+  make(type) {
+    const g = new THREE.Group();
+    if (type === 'bullet') {
+      // a short bright streak
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 5).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: '#fff1a8', toneMapped: false }));
+      g.add(m, glowSprite(this.tex, '#ffd25a', 0.5));
+    } else if (type === 'shell') {
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.4, metalness: 0.6 })));
+    } else if (type === 'bomb') {
+      // a round cartoon bomb with a lit fuse
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), new THREE.MeshStandardMaterial({ color: '#1d1d22', roughness: 0.35, metalness: 0.3 }));
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 8), new THREE.MeshStandardMaterial({ color: '#8a8a90' }));
+      cap.position.y = 0.32;
+      const spark = glowSprite(this.tex, '#ffcf4a', 0.45);
+      spark.position.y = 0.45;
+      g.add(ball, cap, spark);
+    } else if (type === 'fireball') {
+      g.add(glowSprite(this.tex, '#ff7a1a', 1.5), glowSprite(this.tex, '#fff0a0', 0.7));
+    }
+    return g;
+  }
+
+  launch(type, start, end, duration, progress) {
+    const pool = this.pools[type] || (this.pools[type] = []);
+    const mesh = pool.pop() || this.make(type);
+    mesh.visible = true;
+    this.scene.add(mesh);
+    const dist = start.distanceTo(end);
+    const lift = type === 'bullet' ? 0 : type === 'bomb' ? 1.5 + dist * 0.28 : type === 'shell' ? dist * 0.1 : dist * 0.05;
+    const s = { type, mesh, start: start.clone(), end: end.clone(), duration, progress, t: 0, lift, trail: 0 };
+    this.place(s, 0);
+    this.list.push(s);
+    return s;
+  }
+
+  place(s, t) {
+    const p = s.mesh.position.lerpVectors(s.start, s.end, t);
+    p.y += 4 * s.lift * t * (1 - t);
+    if (s.type === 'bullet') s.mesh.lookAt(s.end);
+    if (s.type === 'bomb') s.mesh.rotation.z = -t * 8;
+  }
+
+  finish(s) {
+    s.mesh.visible = false;
+    this.scene.remove(s.mesh);
+    this.pools[s.type].push(s.mesh);
+    const i = this.list.indexOf(s);
+    if (i >= 0) this.list.splice(i, 1);
+  }
+
+  clear() { for (const s of [...this.list]) this.finish(s); }
+
+  update(dt) {
+    for (const s of [...this.list]) {
+      s.t = s.progress ? s.progress() : s.t + dt / s.duration;
+      this.place(s, Math.min(1, s.t));
+      // fireballs leave a little trail of flame
+      if (s.type === 'fireball' && this.flames && (s.trail -= dt) <= 0) {
+        s.trail = 0.04;
+        this.flames.emit(s.mesh.position, new THREE.Vector3(0, 0.6, 0), 0.35, 0.8);
+      }
+      if (!s.progress && s.t >= 1) this.finish(s);
+    }
+  }
+}
+
+/** Flame puffs: dragon breath, fireball trails and the phoenix's ring of fire. */
+export class Flames {
+  constructor(scene, size = 160) {
+    this.items = [];
+    const tex = sparkTexture();
+    for (let i = 0; i < size; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      }));
+      s.visible = false;
+      s.renderOrder = 3;
+      scene.add(s);
+      this.items.push({ s, vel: new THREE.Vector3(), life: 0, max: 1, size: 1 });
+    }
+    this.next = 0;
+    this.hot = new THREE.Color('#fff2a0');
+    this.cool = new THREE.Color('#ff4a12');
+  }
+
+  emit(pos, vel, time = 0.5, size = 1) {
+    const it = this.items[this.next];
+    this.next = (this.next + 1) % this.items.length;
+    it.s.position.copy(pos);
+    it.vel.copy(vel);
+    it.life = 0;
+    it.max = time;
+    it.size = size;
+    it.s.visible = true;
+  }
+
+  /** A cone of fire from `from` along `dir` (unit vector), reaching `reach`. */
+  breath(from, dir, reach, count = 22) {
+    for (let i = 0; i < count; i++) {
+      const v = dir.clone().multiplyScalar(reach * (1.4 + Math.random() * 0.8));
+      v.x += (Math.random() - 0.5) * reach * 0.7;
+      v.z += (Math.random() - 0.5) * reach * 0.7;
+      v.y += (Math.random() - 0.2) * reach * 0.3;
+      const p = from.clone().addScaledVector(v, -Math.random() * 0.12);
+      this.emit(p, v, 0.45 + Math.random() * 0.2, 1 + Math.random() * 0.8);
+    }
+  }
+
+  clear() { for (const it of this.items) it.s.visible = false; }
+
+  update(dt) {
+    for (const it of this.items) {
+      if (!it.s.visible) continue;
+      it.life += dt;
+      const k = it.life / it.max;
+      if (k >= 1) { it.s.visible = false; continue; }
+      it.s.position.addScaledVector(it.vel, dt);
+      it.vel.multiplyScalar(Math.max(0, 1 - dt * 2.2));
+      it.vel.y += dt * 2;
+      it.s.scale.setScalar(it.size * (0.5 + k * 1.3));
+      it.s.material.color.copy(this.hot).lerp(this.cool, Math.min(1, k * 1.4));
+      it.s.material.opacity = 1 - k * k;
+    }
+  }
+}
+
+/** Expanding rings on the ground: the phoenix's ring of fire and the shock of an explosion. */
+export class GroundRings {
+  constructor(scene, size = 12) {
+    this.items = [];
+    const geo = new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+    for (let i = 0; i < size; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide,
+      }));
+      m.visible = false;
+      m.renderOrder = 2;
+      scene.add(m);
+      this.items.push({ m, life: 0, max: 1, radius: 1 });
+    }
+    this.next = 0;
+  }
+
+  start(x, y, z, radius, color, time = 0.6) {
+    const it = this.items[this.next];
+    this.next = (this.next + 1) % this.items.length;
+    it.m.position.set(x, y + 0.15, z);
+    it.m.material.color.set(color);
+    it.m.visible = true;
+    it.life = 0;
+    it.max = time;
+    it.radius = radius;
+  }
+
+  clear() { for (const it of this.items) it.m.visible = false; }
+
+  update(dt) {
+    for (const it of this.items) {
+      if (!it.m.visible) continue;
+      it.life += dt;
+      const k = it.life / it.max;
+      if (k >= 1) { it.m.visible = false; continue; }
+      it.m.scale.setScalar(it.radius * (0.15 + 0.85 * Math.sqrt(k)));
+      it.m.material.opacity = 1 - k;
+    }
+  }
+}
+
+/** God's lightning: a jagged bolt from the sky down to the target, there for a moment. */
+export class Bolts {
+  constructor(scene, size = 8) {
+    this.items = [];
+    const seg = new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
+    for (let i = 0; i < size; i++) {
+      const g = new THREE.Group();
+      const parts = [];
+      for (let k = 0; k < 9; k++) {
+        const inner = new THREE.Mesh(seg, new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, depthWrite: false }));
+        const outer = new THREE.Mesh(seg, new THREE.MeshBasicMaterial({ color: '#ffe36a', toneMapped: false, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+        g.add(inner, outer);
+        parts.push([inner, outer]);
+      }
+      g.visible = false;
+      g.renderOrder = 3;
+      scene.add(g);
+      this.items.push({ g, parts, life: 0, max: 0.3 });
+    }
+    this.next = 0;
+    this.up = new THREE.Vector3(0, 1, 0);
+  }
+
+  strike(top, bottom, time = 0.3) {
+    const it = this.items[this.next];
+    this.next = (this.next + 1) % this.items.length;
+    const n = it.parts.length;
+    const pts = [];
+    for (let k = 0; k <= n; k++) {
+      const p = new THREE.Vector3().lerpVectors(top, bottom, k / n);
+      if (k > 0 && k < n) { p.x += (Math.random() - 0.5) * 1.6; p.z += (Math.random() - 0.5) * 1.6; }
+      pts.push(p);
+    }
+    for (let k = 0; k < n; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const d = new THREE.Vector3().subVectors(b, a);
+      const len = d.length();
+      for (const [m, w] of [[it.parts[k][0], 0.07], [it.parts[k][1], 0.26]]) {
+        m.position.copy(a);
+        m.quaternion.setFromUnitVectors(this.up, d.clone().normalize());
+        m.scale.set(w, len, w);
+      }
+    }
+    it.g.visible = true;
+    it.life = 0;
+    it.max = time;
+  }
+
+  clear() { for (const it of this.items) it.g.visible = false; }
+
+  update(dt) {
+    for (const it of this.items) {
+      if (!it.g.visible) continue;
+      it.life += dt;
+      if (it.life >= it.max) { it.g.visible = false; continue; }
+      // a flicker
+      const on = Math.sin(it.life * 90) > -0.4 ? 1 : 0.3;
+      for (const [a, b] of it.parts) { a.material.opacity = on; b.material.opacity = 0.45 * on; }
+    }
+  }
+}
+
+/** A see-through block of ice around a fighter frozen by an ice giant. */
+export function makeIceBlock(width, height) {
+  const geo = new THREE.BoxGeometry(width, height, width, 1, 1, 1);
+  geo.translate(0, height / 2, 0);
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#bfe6ff', transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.1,
+    emissive: '#5aa8ff', emissiveIntensity: 0.25, depthWrite: false,
+  });
+  const box = new THREE.Mesh(geo, mat);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: '#e8f7ff', transparent: true, opacity: 0.8 }));
+  box.add(edges);
+  box.renderOrder = 2;
+  return box;
 }

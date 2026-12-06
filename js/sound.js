@@ -219,4 +219,108 @@ const SOUNDS = {
       s.tone(o, t + dt, { type: 'square', from: f, dur, vol: 0.05, attack: 0.01 });
     }
   }, { max: 1 }),
+
+  // ---- sounds for the new mobs (milestone 6) ----
+  peck: Object.assign((s, o, t) => {
+    s.noise(o, t, { dur: 0.03, vol: 0.25, from: 3200, q: 4 });
+    s.tone(o, t, { type: 'triangle', from: 1800, to: 1400, dur: 0.04, vol: 0.08 });
+  }, { max: 3 }),
+
+  slap: Object.assign((s, o, t) => {
+    s.noise(o, t, { dur: 0.05, vol: 0.3, type: 'highpass', from: 1500 });
+  }, { max: 2 }),
+
+  pow: Object.assign((s, o, t) => {
+    // a big cartoon punch
+    s.tone(o, t, { from: 220, to: 45, dur: 0.22, vol: 0.6, attack: 0.002 });
+    s.noise(o, t, { dur: 0.12, vol: 0.35, type: 'lowpass', from: 1400, to: 300 });
+  }, { max: 2 }),
+
+  roar: Object.assign((s, o, t) => {
+    const ctx = s.ctx;
+    const src = ctx.createOscillator();
+    src.type = 'sawtooth';
+    src.frequency.setValueAtTime(95, t);
+    src.frequency.linearRampToValueAtTime(70, t + 0.6);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    src.connect(lp).connect(g).connect(o);
+    src.start(t); src.stop(t + 0.7);
+    s.noise(o, t, { dur: 0.55, vol: 0.18, type: 'lowpass', from: 900, to: 400, attack: 0.06 });
+  }, { max: 1 }),
+
+  bang: Object.assign((s, o, t) => {
+    // a toy-gun "pew"
+    s.noise(o, t, { dur: 0.08, vol: 0.4, type: 'highpass', from: 900 });
+    s.tone(o, t, { type: 'square', from: 1300, to: 300, dur: 0.12, vol: 0.1 });
+  }, { max: 3 }),
+
+  cannon: Object.assign((s, o, t) => {
+    s.tone(o, t, { from: 110, to: 35, dur: 0.45, vol: 0.7, attack: 0.003 });
+    s.noise(o, t, { dur: 0.4, vol: 0.45, type: 'lowpass', from: 1500, to: 200 });
+  }, { max: 2 }),
+
+  boom: Object.assign((s, o, t) => {
+    s.tone(o, t, { from: 90, to: 30, dur: 0.7, vol: 0.7, attack: 0.004 });
+    s.noise(o, t, { dur: 0.8, vol: 0.5, type: 'lowpass', from: 2200, to: 150, attack: 0.005 });
+  }, { max: 2 }),
+
+  fire: Object.assign((s, o, t) => {
+    // a rushing "fwoosh"
+    s.noise(o, t, { dur: 0.7, vol: 0.35, type: 'bandpass', from: 300, to: 1400, q: 0.7, attack: 0.08 });
+    s.noise(o, t + 0.05, { dur: 0.6, vol: 0.15, type: 'lowpass', from: 500, attack: 0.1 });
+  }, { max: 2 }),
+
+  whoosh: Object.assign((s, o, t) => {
+    s.noise(o, t, { dur: 0.35, vol: 0.2, from: 600, to: 2000, q: 1, attack: 0.05 });
+  }, { max: 2 }),
+
+  zap: Object.assign((s, o, t) => {
+    // a crackle of lightning and a rumble
+    for (let i = 0; i < 5; i++) s.noise(o, t + i * 0.03, { dur: 0.05, vol: 0.35, type: 'highpass', from: 2500 + Math.random() * 2000 });
+    s.tone(o, t, { type: 'sawtooth', from: 1600, to: 120, dur: 0.25, vol: 0.12 });
+    s.tone(o, t + 0.08, { from: 70, to: 40, dur: 0.9, vol: 0.4, attack: 0.05 });
+  }, { max: 2 }),
+
+  freeze: Object.assign((s, o, t) => {
+    // a glassy shimmer
+    [2093, 2637, 3136, 4186].forEach((f, i) => s.tone(o, t + i * 0.035, { type: 'triangle', from: f, dur: 0.35, vol: 0.06 }));
+    s.noise(o, t, { dur: 0.25, vol: 0.12, type: 'highpass', from: 5000 });
+  }, { max: 2 }),
+
+  crack: Object.assign((s, o, t) => {
+    for (const dt of [0, 0.04, 0.09]) s.noise(o, t + dt, { dur: 0.03, vol: 0.25, from: 3500, q: 3 });
+  }, { max: 2 }),
+
+  chime: Object.assign((s, o, t) => {
+    // a magic "ta-ding" for summoning
+    [784, 988, 1175, 1568].forEach((f, i) => s.tone(o, t + i * 0.07, { type: 'triangle', from: f, dur: 0.5, vol: 0.1 }));
+  }, { max: 1 }),
+
+  coin: Object.assign((s, o, t) => {
+    s.tone(o, t, { type: 'square', from: 988, dur: 0.08, vol: 0.08 });
+    s.tone(o, t + 0.08, { type: 'square', from: 1319, dur: 0.35, vol: 0.08 });
+  }, { max: 3 }),
+
+  bark: Object.assign((s, o, t) => {
+    for (const dt of [0, 0.18]) {
+      s.tone(o, t + dt, { type: 'sawtooth', from: 520, to: 300, dur: 0.1, vol: 0.12 });
+      s.noise(o, t + dt, { dur: 0.08, vol: 0.15, from: 900, q: 2 });
+    }
+  }, { max: 1 }),
+
+  tweet: Object.assign((s, o, t) => {
+    s.tone(o, t, { from: 2600, to: 3600, dur: 0.07, vol: 0.06 });
+    s.tone(o, t + 0.09, { from: 2800, to: 3900, dur: 0.07, vol: 0.06 });
+  }, { max: 2 }),
+
+  oohooh: Object.assign((s, o, t) => {
+    // a cheeky monkey
+    for (const [dt, f] of [[0, 520], [0.16, 700], [0.32, 520]]) s.tone(o, t + dt, { type: 'triangle', from: f, to: f * 1.4, dur: 0.13, vol: 0.12 });
+  }, { max: 1 }),
 };

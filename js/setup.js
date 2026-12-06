@@ -1,17 +1,24 @@
 // Team setup: pick a fighter and a group size, then click on the field.
 // The left half is the red team's side, the right half the blue team's.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=5';
-import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=5';
-import { MAX_PER_TEAM } from './sim.js?v=5';
-import { RingField } from './effects.js?v=5';
+import { heightAt } from './battlefield.js?v=6';
+import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=6';
+import { MAX_PER_TEAM, STATS, TIER_VALUE } from './sim.js?v=6';
+import { RingField } from './effects.js?v=6';
 
 export const AREA = { minX: 2.5, maxX: 58, halfZ: 36 };   // each side: x from 2.5 to 58 (mirrored), z within ±36
-const SPACING = 1.6;
 const MIN_GAP = 1.15;
+const GOLD = new THREE.Color('#ffd34a');
+
+const radiusOf = (kind) => (STATS[kind] && STATS[kind].radius) || 0.5;
+
+/** How far apart a group of this kind stands. */
+export function spacingOf(lib, kind) {
+  return Math.max(1.6, radiusOf(kind) * 2 + 0.6, lib ? lib.lengths[kind] * 0.75 : 0);
+}
 
 /** Positions for a group of n fighters around (cx, cz): rows of up to five, further rows behind. */
-export function formation(n, cx, cz, team) {
+export function formation(n, cx, cz, team, spacing = 1.6) {
   const back = team === 'red' ? -1 : 1;
   const perRow = Math.min(n, 5);
   const out = [];
@@ -19,7 +26,7 @@ export function formation(n, cx, cz, team) {
     const col = Math.floor(i / perRow);
     const inRow = Math.min(perRow, n - col * perRow);
     const r = i % perRow;
-    out.push({ x: cx + back * col * SPACING, z: cz + (r - (inRow - 1) / 2) * SPACING });
+    out.push({ x: cx + back * col * spacing, z: cz + (r - (inRow - 1) / 2) * spacing });
   }
   return out;
 }
@@ -75,16 +82,19 @@ export class Setup {
     this.groups = [];
     this.kind = 'human';
     this.count = 5;
+    this.stars = 1;
     this.eraser = false;
     this.active = false;
     this.nextId = 1;
     this.sound = null;   // set by the game
+    this.allowed = () => KIND_ORDER;   // the kinds the player owns (set by the game)
 
     this.marks = new THREE.Group();
     this.marks.add(groundPatch('red'), groundPatch('blue'));
     this.marks.visible = false;
     scene.add(this.marks);
     this.rings = new RingField(scene, MAX_PER_TEAM * 2 + 10);
+    this.starRings = new RingField(scene, MAX_PER_TEAM * 2 + 10);
     this.ringColors = { red: new THREE.Color(TEAMS.red.ring), blue: new THREE.Color(TEAMS.blue.ring) };
 
     // the preview: rings showing where the group would stand
@@ -118,12 +128,21 @@ export class Setup {
     this.hidePreview();
     for (const g of this.groups) for (const f of g.fighters) f.group.visible = false;
     this.rings.hide();
+    this.starRings.hide();
   }
 
   refreshRings() {
-    const list = [];
-    for (const g of this.groups) for (const m of g.members) list.push({ x: m.x, y: heightAt(m.x, m.z), z: m.z, color: this.ringColors[g.team] });
+    const list = [], stars = [];
+    for (const g of this.groups) {
+      const size = this.lib.ringSize(g.kind);
+      for (const m of g.members) {
+        const y = heightAt(m.x, m.z);
+        list.push({ x: m.x, y, z: m.z, color: this.ringColors[g.team], size });
+        if (g.stars > 1) stars.push({ x: m.x, y: y + 0.01, z: m.z, color: GOLD, size: size * (1.1 + 0.15 * g.stars) });
+      }
+    }
     this.rings.set(list);
+    this.starRings.set(stars);
   }
 
   counts() {
@@ -134,7 +153,7 @@ export class Setup {
 
   placements() {
     const out = [];
-    for (const g of this.groups) for (const m of g.members) out.push({ kind: g.kind, team: g.team, x: m.x, z: m.z });
+    for (const g of this.groups) for (const m of g.members) out.push({ kind: g.kind, team: g.team, x: m.x, z: m.z, stars: g.stars });
     return out;
   }
 
@@ -180,15 +199,17 @@ export class Setup {
   }
 
   /** Works out what a click at p would do: the team, the spots, and whether it fits. */
-  plan(p) {
+  plan(p, kind = this.kind, count = this.count) {
     const team = sideOf(p.x);
     const room = MAX_PER_TEAM - this.counts()[team];
-    const n = Math.min(this.count, room);
+    const n = Math.min(count, room);
     if (n <= 0) return { team, spots: [], ok: false, why: `The ${team} team is full (${MAX_PER_TEAM})` };
-    const spots = formation(n, p.x, p.z, team);
-    const taken = [];
-    for (const g of this.groups) for (const m of g.members) taken.push(m);
-    const ok = spots.every((s) => inSide(s, team) && taken.every((m) => Math.hypot(m.x - s.x, m.z - s.z) >= MIN_GAP));
+    const spots = formation(n, p.x, p.z, team, spacingOf(this.lib, kind));
+    const r = radiusOf(kind);
+    const ok = spots.every((s) => inSide(s, team) && this.groups.every((g) => {
+      const need = Math.max(MIN_GAP, r + radiusOf(g.kind) + 0.15);
+      return g.members.every((m) => Math.hypot(m.x - s.x, m.z - s.z) >= need);
+    }));
     let why = '';
     if (!ok) why = spots.every((s) => inSide(s, team)) ? 'Too close to other fighters' : 'Stay inside your team\'s side';
     return { team, spots, ok, why, n };
@@ -215,16 +236,18 @@ export class Setup {
     }
     const pl = this.plan(p);
     const m = new THREE.Matrix4();
+    const k = this.lib.ringSize(this.kind);
     pl.spots.forEach((s, i) => {
-      m.makeTranslation(s.x, heightAt(s.x, s.z) + 0.07, s.z);
+      m.makeScale(k, 1, k).setPosition(s.x, heightAt(s.x, s.z) + 0.07, s.z);
       this.ghost.setMatrixAt(i, m);
     });
     this.ghost.count = pl.spots.length;
     this.ghost.instanceMatrix.needsUpdate = true;
     this.ghostMat.color.set(pl.ok ? TEAMS[pl.team].ring : '#9a9a9a');
     tip.className = 'cursortip ' + (pl.ok ? pl.team : 'muted');
+    const stars = this.stars > 1 ? ' ' + '★'.repeat(this.stars) : '';
     tip.textContent = pl.ok
-      ? `${pl.n} ${plural(this.kind, pl.n)} for the ${pl.team} team` + (pl.n < this.count ? ' (that fills it up)' : '')
+      ? `${pl.n} ${plural(this.kind, pl.n)}${stars} for the ${pl.team} team` + (pl.n < this.count ? ' (that fills it up)' : '')
       : pl.why;
     place();
   }
@@ -237,13 +260,13 @@ export class Setup {
   placeAt(p) {
     const pl = this.plan(p);
     if (!pl.ok) return false;
-    this.addGroup(this.kind, pl.team, pl.spots);
+    this.addGroup(this.kind, pl.team, pl.spots, this.stars);
     if (this.sound) this.sound.play('pop');
     return true;
   }
 
-  addGroup(kind, team, spots) {
-    const g = { id: this.nextId++, kind, team, members: spots, fighters: [] };
+  addGroup(kind, team, spots, stars = 1) {
+    const g = { id: this.nextId++, kind, team, stars, members: spots, fighters: [] };
     for (const s of spots) {
       const f = new Fighter(this.lib, kind, team, { ring: false });
       f.group.position.set(s.x, heightAt(s.x, s.z), s.z);
@@ -260,11 +283,12 @@ export class Setup {
   }
 
   groupNear(p) {
-    let best = null, bestD = 1.6;
+    let best = null, bestD = Infinity;
     for (const g of this.groups) {
+      const reach = Math.max(1.6, radiusOf(g.kind) + 0.8);
       for (const m of g.members) {
         const d = Math.hypot(m.x - p.x, m.z - p.z);
-        if (d < bestD) { bestD = d; best = g; }
+        if (d < reach && d < bestD) { bestD = d; best = g; }
       }
     }
     return best;
@@ -288,6 +312,11 @@ export class Setup {
     this.onChange();
   }
 
+  /** Takes away every group of a kind (when one of Isaac's own characters is deleted). */
+  removeKind(kind) {
+    for (const g of [...this.groups]) if (g.kind === kind) this.removeGroup(g);
+  }
+
   undo() {
     if (this.groups.length) this.removeGroup(this.groups[this.groups.length - 1]);
   }
@@ -296,21 +325,21 @@ export class Setup {
     while (this.groups.length) this.removeGroup(this.groups[this.groups.length - 1]);
   }
 
-  /** Fills both sides with a few random groups. */
+  /** Fills both sides with a few random groups of the fighters the player owns. */
   randomArmies() {
     this.clear();
+    const kinds = this.allowed();
     for (const team of ['red', 'blue']) {
       const groups = 3 + Math.floor(Math.random() * 4);
       for (let i = 0; i < groups; i++) {
-        const kind = KIND_ORDER[Math.floor(Math.random() * KIND_ORDER.length)];
-        const n = 5 + Math.floor(Math.random() * 6);
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        // strong fighters come in smaller groups
+        const value = TIER_VALUE[KINDS[kind].tier] || 1;
+        const n = Math.max(1, Math.min(10, Math.round((5 + Math.random() * 6) / Math.pow(value, 0.7))));
         for (let tries = 0; tries < 40; tries++) {
           const ax = 10 + Math.random() * 28 + (KINDS[kind].ranged ? 10 : 0);
           const p = { x: team === 'red' ? -ax : ax, z: (Math.random() - 0.5) * 50 };
-          const keep = this.count;
-          this.count = n;
-          const pl = this.plan(p);
-          this.count = keep;
+          const pl = this.plan(p, kind, n);
           if (pl.ok) { this.addGroup(kind, team, pl.spots); break; }
         }
       }
@@ -323,7 +352,12 @@ export class Setup {
   }
 }
 
+/** "1 human", "3 humans", "2 spear men", "4 birds". */
 export function plural(kind, n) {
   const name = KINDS[kind].label.toLowerCase();
-  return n === 1 ? name : name + 's';
+  if (name.endsWith('s')) return n === 1 ? name.slice(0, -1) : name;
+  if (n === 1) return name;
+  if (name.endsWith('man') && !name.endsWith('human')) return name.slice(0, -3) + 'men';
+  if (/(x|ch|sh)$/.test(name)) return name + 'es';
+  return name + 's';
 }

@@ -95,6 +95,28 @@ export const KINDS = {
       [2, 2, t.color],                                           // team sash
     ],
   },
+  pirate: {
+    label: 'Pirate', power: 'Cutlass and bombs', file: 'pirate.glb', extras: 'pirate',
+    idle: 'Idle_Combat', walk: 'Walking_B', run: 'Running_A',
+    attacks: ['1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop'], special: 'Throw',
+    hit: 'Hit_A', die: 'Death_A', cheer: 'Cheer',
+    paint: (t) => [
+      [0, 1, '#efe6d2'],                               // white shirt
+      [1, 1, t.color],                                 // coat tails in team colour
+      [3, 2, '#2b3550'], [5, 2, '#3a2a20'],            // dark trousers and boots
+    ],
+  },
+  spearman: {
+    label: 'Spear man', power: 'Long spear', file: 'spearman.glb', extras: 'spear',
+    idle: 'Idle_Combat', walk: 'Walking_A', run: 'Running_A',
+    attacks: ['1H_Melee_Attack_Stab'],
+    hit: 'Hit_A', die: 'Death_A', cheer: 'Cheer',
+    paint: (t) => [
+      [3, 0, '#c38c40'],                               // bronze armour and helmet
+      [0, 1, t.color], [2, 1, t.dark],                 // team tunic
+      [3, 1, t.color], [5, 1, '#d8a648'],              // team shield with a gold edge
+    ],
+  },
   dog: {
     label: 'Attack dog', power: 'Bites', body: 'creature', file: 'dog.glb', height: 1.3, extras: 'collar',
     idle: 'Idle', walk: 'Walk', run: 'Gallop', runSpeed: 1.1,
@@ -121,14 +143,14 @@ export const KINDS = {
     colors: () => ({ Green: '#3d6a32', LightGreen: '#7aa456', LightYellow: '#e0c77e' }),
   },
   dragon: {
-    label: 'Dragon', power: 'Breathes fire', body: 'creature', file: 'dragon.glb', height: 2.8, fly: 2.4,
+    label: 'Dragon', power: 'Breathes fire', body: 'creature', file: 'dragon.glb', height: 4.0, fly: 3.0,
     idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying',
     attacks: ['Headbutt'], special: 'Punch',
     hit: 'HitReact', die: 'Death', cheer: 'Yes',
     colors: () => ({}),
   },
   icegiant: {
-    label: 'Ice giant', power: 'Freezing punch', body: 'creature', file: 'icegiant.glb', height: 4.2,
+    label: 'Ice giant', power: 'Freezing punch', body: 'creature', file: 'icegiant.glb', height: 5.8,
     idle: 'Idle', walk: 'Walk', run: 'Run', runSpeed: 0.8,
     attacks: ['Attack'], hit: 'HitRecieve', die: 'Death', cheer: 'Jump',
     colors: () => ({ Atlas: '#d4ecff' }), icy: true,
@@ -157,13 +179,16 @@ export const KINDS = {
     }),
   },
 };
-// The kinds that can be placed on the battlefield (the new mobs join the battle in milestone 6).
-export const KIND_ORDER = ['human', 'zombie', 'vampire', 'skeleton'];
+// Every kind that can go on the battlefield, cheapest first (Isaac's own characters are added at the end).
+export const KIND_ORDER = [
+  'bird', 'human', 'skeleton', 'monkey', 'zombie', 'gorilla', 'vampire', 'dinosaur', 'dog', 'gunman', 'spearman',
+  'tank', 'king', 'dragon', 'icegiant', 'pirate', 'god', 'phoenix',
+];
 // Isaac's tier list, strongest first.
 export const TIERS = [
   { name: 'S', kinds: ['god', 'phoenix'] },
-  { name: 'A++', kinds: ['tank', 'king', 'dragon', 'icegiant'] },
-  { name: 'A+', kinds: ['dinosaur', 'dog', 'gunman'] },
+  { name: 'A++', kinds: ['tank', 'king', 'dragon', 'icegiant', 'pirate'] },
+  { name: 'A+', kinds: ['dinosaur', 'dog', 'gunman', 'spearman'] },
   { name: 'A', kinds: ['gorilla', 'vampire'] },
   { name: 'B', kinds: ['monkey', 'zombie'] },
   { name: 'C', kinds: ['skeleton'] },
@@ -432,6 +457,50 @@ function makeSceptre() {
   return s;
 }
 
+/** A curved pirate cutlass with a gold guard, in the right hand's frame (blade along +y). */
+function makeCutlass() {
+  const pts = [];
+  for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector2(0.05 * t * t, t * 0.85)); }
+  const blade = new THREE.Shape();
+  blade.moveTo(-0.045, 0);
+  for (const p of pts) blade.lineTo(-0.045 + p.x * 2.2, p.y);
+  blade.lineTo(0.03 + 0.11, 0.8);
+  for (let i = pts.length - 1; i >= 0; i--) blade.lineTo(0.045 + pts[i].x * 1.2, pts[i].y * 0.97);
+  const parts = [
+    solid(new THREE.ExtrudeGeometry(blade, { depth: 0.015, bevelEnabled: false }).translate(0, 0.12, -0.0075), '#d9dee6'),
+    solid(new THREE.TorusGeometry(0.08, 0.018, 6, 12, Math.PI).rotateY(Math.PI / 2).translate(0, 0.1, 0.0), '#e0b440'),
+    solid(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 8).translate(0, 0.0, 0), '#4a2c18'),
+  ];
+  const c = new THREE.Mesh(mergeGeometries(parts), vcMat({ metalness: 0.5, roughness: 0.35 }));
+  c.name = 'Cutlass';
+  return c;
+}
+
+/** A black pirate hat with three corners and a gold band. */
+function makeTricorn() {
+  const parts = [
+    solid(new THREE.CylinderGeometry(0.82, 0.85, 0.08, 3).rotateY(Math.PI), '#1c1a1c'),
+    solid(new THREE.CylinderGeometry(0.42, 0.5, 0.36, 14).translate(0, 0.2, 0), '#242126'),
+    solid(new THREE.CylinderGeometry(0.505, 0.505, 0.07, 14).translate(0, 0.06, 0), '#d9ad3c'),
+    solid(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 1, 0.4).translate(0, 0.22, 0.47), '#f2efe6'),   // a white badge
+  ];
+  const h = new THREE.Mesh(mergeGeometries(parts), vcMat({ roughness: 0.8 }));
+  h.name = 'Tricorn';
+  return h;
+}
+
+/** A long spear: wooden shaft and a steel point, in the right hand's frame. */
+function makeSpear() {
+  const parts = [
+    solid(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 8).translate(0, 0.55, 0), '#7a5130'),
+    solid(new THREE.ConeGeometry(0.075, 0.32, 8).scale(1, 1, 0.45).translate(0, 2.0, 0), '#dfe4ea'),
+    solid(new THREE.CylinderGeometry(0.045, 0.04, 0.08, 8).translate(0, 1.84, 0), '#c38c40'),
+  ];
+  const sp = new THREE.Mesh(mergeGeometries(parts), vcMat({ metalness: 0.3, roughness: 0.5 }));
+  sp.name = 'Spear';
+  return sp;
+}
+
 /** A glowing gold ring that floats over God's head. */
 function makeHalo() {
   const halo = new THREE.Mesh(
@@ -650,6 +719,12 @@ export class FighterLibrary {
     this.arrow = null;
   }
 
+  /** How big the team ring under a kind is (1 for a person). */
+  ringSize(kind) {
+    const info = KINDS[kind];
+    return info.ring || Math.max(1, Math.min(2.6, (this.tops[kind] - (info.fly || 0)) / 2.4 + (info.length ? 0.6 : 0)));
+  }
+
   /** Finds an animation for a kind (its own first, then the shared ones). */
   clip(kind, name) {
     return (this.kindClips[kind] && this.kindClips[kind][name]) || this.clips[name];
@@ -716,7 +791,6 @@ export class FighterLibrary {
         if (o.isSkinnedMesh) {
           const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
           const s = new THREE.Sphere(centre.clone(), radius);
-          s.center.y += info.fly || 0;
           o.boundingSphere = s.applyMatrix4(inv);
         }
       });
@@ -746,6 +820,19 @@ export class FighterLibrary {
       crown.traverse((o) => { if (o.isMesh) o.userData.keepSeparate = true; });
       const fitted = fitToSize(crown, { length: 0.62 });
       fasten(root, 'head', fitted, new THREE.Vector3(0, 2.02, 0.02));
+    }
+    if (info.extras === 'pirate') {
+      const cutlass = makeCutlass();
+      cutlass.userData.keepSeparate = true;
+      root.getObjectByName('handslotr').add(cutlass);
+      const hat = makeTricorn();
+      hat.userData.keepSeparate = true;
+      fasten(root, 'head', hat, new THREE.Vector3(0, 1.86, 0));
+    }
+    if (info.extras === 'spear') {
+      const spear = makeSpear();
+      spear.userData.keepSeparate = true;
+      root.getObjectByName('handslotr').add(spear);
     }
     if (info.extras === 'halo') {
       const halo = makeHalo();
@@ -835,7 +922,8 @@ export class Fighter {
     this.bobTime = Math.random() * 10;
     this.model.position.y = this.lift;
 
-    const ringSize = this.info.ring || Math.max(1, Math.min(2.6, (this.top - this.fly) / 2.4 + (this.info.length ? 0.6 : 0)));
+    const ringSize = lib.ringSize(kind);
+    this.ringSize = ringSize;
     if (withRing) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.62 * ringSize, 0.78 * ringSize, 32).rotateX(-Math.PI / 2),
@@ -920,19 +1008,21 @@ export function makePortraits(renderer, lib, environment, kinds = KIND_ORDER) {
   const out = {};
   const size = 160;
   for (const kind of kinds) {
-    const f = new Fighter(lib, kind, 'neutral');
-    f.ring.visible = false;
+    const f = new Fighter(lib, kind, 'neutral', { ring: false });
     f.group.rotation.y = 0.45;
     f.play(KINDS[kind].idle, { fade: 0 });
     f.mixer.update(0.4);
     f.group.position.y = -f.fly;
     scene.add(f.group);
     // frame the fighter: a person fills the picture the same way as before, big ones from further back
+    // (the bones must be in place first, or animals measure hundreds of metres)
+    f.group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(f.group, true);
-    const h = Math.max(2.4, box.max.y - box.min.y, (box.max.x - box.min.x) * 0.8);
-    const k = h / 2.4;
-    camera.position.set(0, 1.75 * k + box.min.y, 5.4 * k);
-    camera.lookAt(0, 1.3 * k + box.min.y, 0);
+    const dims = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const h = Math.max(2.4, dims.y, Math.max(dims.x, dims.z) * 0.75);
+    const k = (h / 2.4) * (1 + 0.6 * Math.min(1, (h - 2.4) / 2.4));   // big ones: show more of them
+    camera.position.set(mid.x, mid.y + 0.55 * k, mid.z + 5.4 * k);
+    camera.lookAt(mid.x, mid.y + 0.1 * k, mid.z);
     renderer.render(scene, camera);
     // copy a square from the middle of the canvas
     const side = Math.min(cv.width, cv.height) * 0.62;
