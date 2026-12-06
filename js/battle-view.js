@@ -1,10 +1,10 @@
 // Shows a battle: one 3D fighter for each fighter in the rules, playing the right animation
 // for what the rules say is happening, plus arrows, bullets, fire, lightning, ice, sparks and health bars.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=6';
-import { Fighter, KINDS, TEAMS } from './fighters.js?v=6';
-import { Arrows, Sparks, HealthBars, RingField, Dust, Shots, Flames, GroundRings, Bolts, makeIceBlock } from './effects.js?v=6';
-import { MAX_PER_TEAM } from './sim.js?v=6';
+import { heightAt } from './battlefield.js?v=7';
+import { Fighter, KINDS, TEAMS } from './fighters.js?v=7';
+import { Arrows, Sparks, HealthBars, RingField, Dust, Shots, Flames, GroundRings, Bolts, makeIceBlock } from './effects.js?v=7';
+import { MAX_PER_TEAM } from './sim.js?v=7';
 
 const BAR_COLORS = { red: new THREE.Color('#ff5a4a'), blue: new THREE.Color('#4a95ff') };
 const RING_COLORS = { red: new THREE.Color(TEAMS.red.ring), blue: new THREE.Color(TEAMS.blue.ring) };

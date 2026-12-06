@@ -1004,7 +1004,10 @@ export function makePortraits(renderer, lib, environment, kinds = KIND_ORDER) {
   sun.position.set(2, 4, 5);
   scene.add(sun);
   const cv = renderer.domElement;
-  const camera = new THREE.PerspectiveCamera(24, cv.width / cv.height, 0.1, 200);
+  // the picture is a square cut from the middle of the canvas; on a tall, narrow window that square
+  // is narrower than the canvas is high, so the camera sees more to keep the fighter the same size
+  const fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(12)) * cv.height / Math.min(cv.width, cv.height)));
+  const camera = new THREE.PerspectiveCamera(fov, cv.width / cv.height, 0.1, 200);
   const out = {};
   const size = 160;
   for (const kind of kinds) {

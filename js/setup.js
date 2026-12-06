@@ -1,10 +1,10 @@
 // Team setup: pick a fighter and a group size, then click on the field.
 // The left half is the red team's side, the right half the blue team's.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=6';
-import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=6';
-import { MAX_PER_TEAM, STATS, TIER_VALUE } from './sim.js?v=6';
-import { RingField } from './effects.js?v=6';
+import { heightAt } from './battlefield.js?v=7';
+import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=7';
+import { MAX_PER_TEAM, STATS, TIER_VALUE } from './sim.js?v=7';
+import { RingField } from './effects.js?v=7';
 
 export const AREA = { minX: 2.5, maxX: 58, halfZ: 36 };   // each side: x from 2.5 to 58 (mirrored), z within ±36
 const MIN_GAP = 1.15;

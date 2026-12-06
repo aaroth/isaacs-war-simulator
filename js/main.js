@@ -2,20 +2,20 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=6';
-import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=6';
-import { Store, VOTE_PRIZE } from './store.js?v=6';
-import { Shop } from './shop.js?v=6';
-import { Maker } from './maker.js?v=6';
-import { registerCustom, unregisterCustom } from './custom.js?v=6';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=6';
-import { Setup, plural } from './setup.js?v=6';
-import { escapeHtml } from './shop.js?v=6';
-import { BattleView } from './battle-view.js?v=6';
-import { Meet } from './meet.js?v=6';
-import { Quality } from './quality.js?v=6';
-import { Sound } from './sound.js?v=6';
-import { Confetti } from './effects.js?v=6';
+import { buildBattlefield } from './battlefield.js?v=7';
+import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=7';
+import { Store, VOTE_PRIZE } from './store.js?v=7';
+import { Shop } from './shop.js?v=7';
+import { Maker } from './maker.js?v=7';
+import { registerCustom, unregisterCustom } from './custom.js?v=7';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=7';
+import { Setup, plural } from './setup.js?v=7';
+import { escapeHtml } from './shop.js?v=7';
+import { BattleView } from './battle-view.js?v=7';
+import { Meet } from './meet.js?v=7';
+import { Quality } from './quality.js?v=7';
+import { Sound } from './sound.js?v=7';
+import { Confetti } from './effects.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');

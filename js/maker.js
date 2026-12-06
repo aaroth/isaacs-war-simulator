@@ -1,10 +1,10 @@
 // "Make your own fighter": Isaac picks a name, a body, a colour, a size, an attack and powers,
 // sets health, attack and speed, and decides how many points it costs.
-import { KINDS, KIND_ORDER, makePortraits } from './fighters.js?v=6';
-import { TIER_VALUE } from './sim.js?v=6';
-import { TIER_PRICE } from './store.js?v=6';
-import { ATTACKS, EXTRAS, COLORS, blankCharacter, registerCustom, guessWorth, tierFor } from './custom.js?v=6';
-import { escapeHtml } from './shop.js?v=6';
+import { KINDS, KIND_ORDER, makePortraits } from './fighters.js?v=7';
+import { TIER_VALUE } from './sim.js?v=7';
+import { TIER_PRICE } from './store.js?v=7';
+import { ATTACKS, EXTRAS, COLORS, blankCharacter, registerCustom, guessWorth, tierFor } from './custom.js?v=7';
+import { escapeHtml } from './shop.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW = 'mine_preview';
@@ -119,7 +119,7 @@ export class Maker {
     btn.textContent = 'Testing…';
     setTimeout(async () => {
       registerCustom(this.lib, { ...this.def, id: PREVIEW }, { preview: true });
-      const bal = await import('./balance.js?v=6');
+      const bal = await import('./balance.js?v=7');
       const w = bal.worth(PREVIEW, 10).v;
       this.def.worth = w;
       $('mkWorth').innerHTML = `About as strong as <b>${fmt(w)}</b> ${w === 1 ? 'human' : 'humans'} (tested!)`;

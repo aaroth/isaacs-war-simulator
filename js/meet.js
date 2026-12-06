@@ -1,10 +1,10 @@
 // "Meet the fighters": one tier of Isaac's tier list at a time, each kind on both teams,
 // with buttons to try their moves and powers.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=6';
-import { Fighter, KINDS, TIERS } from './fighters.js?v=6';
-import { STATS } from './sim.js?v=6';
-import { BattleView } from './battle-view.js?v=6';
+import { heightAt } from './battlefield.js?v=7';
+import { Fighter, KINDS, TIERS } from './fighters.js?v=7';
+import { STATS } from './sim.js?v=7';
+import { BattleView } from './battle-view.js?v=7';
 
 const SHOT_SPEED = { arrow: 28, bullet: 70, shell: 30, fireball: 20, bomb: 14 };
 const SWING_SOUND = {

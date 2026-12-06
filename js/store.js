@@ -1,6 +1,6 @@
 // Isaac's points, the fighters he has bought, their upgrades, and the characters he made himself.
 // All kept in the browser (localStorage), so they are still there next time.
-import { KINDS } from './fighters.js?v=6';
+import { KINDS } from './fighters.js?v=7';
 
 const KEY = 'isaacs-war-simulator.save';
 export const TIER_PRICE = { S: 1000, 'A++': 200, 'A+': 120, A: 70, B: 40, C: 20, D: 0, F: 0 };
