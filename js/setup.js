@@ -1,11 +1,12 @@
 // Team setup: pick a fighter and a group size, then click on the field.
 // The left half is the red team's side, the right half the blue team's.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=8';
-import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=8';
-import { MAX_PER_TEAM, STATS, TIER_VALUE, TREE } from './sim.js?v=8';
-import { RingField } from './effects.js?v=8';
-import { TreeView, makeGhostTree } from './trees.js?v=8';
+import { heightAt, currentMap } from './battlefield.js?v=9';
+import { inBox, lavaNear } from './maps.js?v=9';
+import { Fighter, KINDS, KIND_ORDER, TEAMS } from './fighters.js?v=9';
+import { MAX_PER_TEAM, STATS, TIER_VALUE, TREE } from './sim.js?v=9';
+import { RingField } from './effects.js?v=9';
+import { TreeView, makeGhostTree } from './trees.js?v=9';
 
 export const AREA = { minX: 2.5, maxX: 58, halfZ: 36 };   // each side: x from 2.5 to 58 (mirrored), z within ±36
 const MIN_GAP = 1.15;
@@ -34,6 +35,15 @@ export function formation(n, cx, cz, team, spacing = 1.6) {
 }
 
 const sideOf = (x) => (x < 0 ? 'red' : 'blue');
+
+/** Whether the ground at (x, z) is no place for something of size r: a castle wall, the river or lava. */
+function groundTrouble(x, z, r, tree = false) {
+  const rules = currentMap().rules;
+  if (rules.boxes && inBox(rules, x, z, r + (tree ? 3 : 0.3))) return 'Too close to the castle';
+  if (rules.river && Math.abs(x) < rules.river.half + r + (tree ? 0.8 : 0.1)) return tree ? 'Trees can\'t grow in the river' : 'That\'s the river!';
+  if (rules.lava && lavaNear(rules, x, z, r * 0.6 + (tree ? 0.6 : 0.15))) return 'That\'s lava!';
+  return '';
+}
 const inSide = (p, team) => {
   const ax = team === 'red' ? -p.x : p.x;
   return ax >= AREA.minX && ax <= AREA.maxX && Math.abs(p.z) <= AREA.halfZ;
@@ -219,12 +229,13 @@ export class Setup {
     const spots = formation(n, p.x, p.z, team, spacingOf(this.lib, kind));
     const r = radiusOf(kind);
     const clearOfTrees = spots.every((s) => this.trees.every((t) => Math.hypot(t.x - s.x, t.z - s.z) >= TREE.trunk + r + 0.5));
-    const ok = clearOfTrees && spots.every((s) => inSide(s, team) && this.groups.every((g) => {
+    const trouble = spots.map((s) => groundTrouble(s.x, s.z, r)).find((t) => t) || '';
+    const ok = clearOfTrees && !trouble && spots.every((s) => inSide(s, team) && this.groups.every((g) => {
       const need = Math.max(MIN_GAP, r + radiusOf(g.kind) + 0.15);
       return g.members.every((m) => Math.hypot(m.x - s.x, m.z - s.z) >= need);
     }));
     let why = '';
-    if (!ok) why = !spots.every((s) => inSide(s, team)) ? 'Stay inside your team\'s side' : !clearOfTrees ? 'Too close to a tree' : 'Too close to other fighters';
+    if (!ok) why = !spots.every((s) => inSide(s, team)) ? 'Stay inside your team\'s side' : trouble || (!clearOfTrees ? 'Too close to a tree' : 'Too close to other fighters');
     return { team, spots, ok, why, n };
   }
 
@@ -233,6 +244,8 @@ export class Setup {
     if (Math.abs(p.x) > AREA.maxX || Math.abs(p.z) > AREA.halfZ) return { ok: false, why: 'Plant it on the battlefield' };
     if (this.trees.length >= TREE.max) return { ok: false, why: `That's lots of trees! (${TREE.max} is the most)` };
     if (this.trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < TREE_GAP)) return { ok: false, why: 'Too close to another tree' };
+    const trouble = groundTrouble(p.x, p.z, TREE.trunk, true);
+    if (trouble) return { ok: false, why: trouble };
     const near = this.groups.some((g) => g.members.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < TREE.trunk + radiusOf(g.kind) + 0.4));
     if (near) return { ok: false, why: 'Too close to fighters' };
     return { ok: true, why: '' };
@@ -435,6 +448,35 @@ export class Setup {
         }
       }
     }
+  }
+
+  /**
+   * The battlefield changed: redraw the team sides and trees on the new ground, and take off any
+   * group or tree that's now in a castle wall, the river or lava. Returns how many of each were taken off.
+   */
+  setMap() {
+    this.scene.remove(this.marks);
+    this.marks.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    this.marks = new THREE.Group();
+    this.marks.add(groundPatch('red'), groundPatch('blue'));
+    this.marks.visible = this.active;
+    this.scene.add(this.marks);
+    const gone = { groups: 0, trees: 0 };
+    for (const g of [...this.groups]) {
+      const r = radiusOf(g.kind);
+      if (g.members.some((m) => groundTrouble(m.x, m.z, r))) { this.removeGroup(g); gone.groups++; continue; }
+      g.fighters.forEach((f, i) => f.group.position.setY(heightAt(g.members[i].x, g.members[i].z)));
+    }
+    for (const t of [...this.trees]) {
+      if (groundTrouble(t.x, t.z, TREE.trunk, true)) { this.removeTree(t); gone.trees++; continue; }
+      // the tree again, in the new place's style (snowy, say) and at the new ground height
+      this.treeView.remove(t.id);
+      this.treeView.add(t.id, t.x, t.z, t.turn);
+    }
+    this.treeView.visible = this.active;
+    this.refreshRings();
+    this.onChange();
+    return gone;
   }
 
   update(dt) {

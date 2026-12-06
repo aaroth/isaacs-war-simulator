@@ -2,21 +2,22 @@
 // This file runs the screens: team setup, the battle, the winner, and "Meet the fighters".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBattlefield } from './battlefield.js?v=8';
-import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=8';
-import { Store, VOTE_PRIZE } from './store.js?v=8';
-import { Shop } from './shop.js?v=8';
-import { Maker } from './maker.js?v=8';
-import { registerCustom, unregisterCustom } from './custom.js?v=8';
-import { Battle, MAX_PER_TEAM } from './sim.js?v=8';
-import { Setup, plural } from './setup.js?v=8';
-import { escapeHtml } from './shop.js?v=8';
-import { BattleView } from './battle-view.js?v=8';
-import { Meet } from './meet.js?v=8';
-import { Quality } from './quality.js?v=8';
-import { Sound } from './sound.js?v=8';
-import { Confetti } from './effects.js?v=8';
-import { treeHooks } from './trees.js?v=8';
+import { buildBattlefield } from './battlefield.js?v=9';
+import { FighterLibrary, KINDS, KIND_ORDER, TEAMS, TIERS, makePortraits } from './fighters.js?v=9';
+import { Store, VOTE_PRIZE } from './store.js?v=9';
+import { Shop } from './shop.js?v=9';
+import { Maker } from './maker.js?v=9';
+import { registerCustom, unregisterCustom } from './custom.js?v=9';
+import { Battle, MAX_PER_TEAM } from './sim.js?v=9';
+import { Setup, plural } from './setup.js?v=9';
+import { escapeHtml } from './shop.js?v=9';
+import { BattleView } from './battle-view.js?v=9';
+import { Meet } from './meet.js?v=9';
+import { Quality } from './quality.js?v=9';
+import { Sound } from './sound.js?v=9';
+import { Confetti } from './effects.js?v=9';
+import { treeHooks, setTreeStyle } from './trees.js?v=9';
+import { MAPS, mapById, inBox, lavaNear } from './maps.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -72,7 +73,12 @@ function loadFailed(err) {
 // start downloading the fighters first, then build the land while they arrive
 const lib = new FighterLibrary(manager);
 const loading = Promise.all([lib.load('models/'), document.fonts.load('40px "Luckiest Guy"')]);
-const field = buildBattlefield(renderer, scene);
+// the battlefield Isaac picked last time
+const MAP_KEY = 'isaacs-war-simulator.battlefield';
+let savedMap = 'meadow';
+try { savedMap = mapById(localStorage.getItem(MAP_KEY) || 'meadow').id; } catch { /* private browsing */ }
+setTreeStyle(mapById(savedMap).look);
+const field = buildBattlefield(renderer, scene, savedMap);
 const sound = new Sound();
 const confetti = new Confetti(scene);
 
@@ -85,6 +91,7 @@ let lastPlacements = null;
 let speed = 1;
 let winTimer = 0;            // counts down to showing the winner panel
 let countdown = 0;           // seconds of "3, 2, 1" left before the fighters start
+let intro = null;            // a camera sweep during the countdown (to show off the volcano)
 let shownCount = '';
 
 const show = (id, on) => { $(id).hidden = !on; };
@@ -123,7 +130,7 @@ function voted(team) {
 function startBattle(placements) {
   lastPlacements = placements;
   setup.exit();
-  battle = new Battle(placements, (Math.random() * 2 ** 31) | 0);
+  battle = new Battle(placements, (Math.random() * 2 ** 31) | 0, mapById(field.mapId).rules);
   view.start(battle);
   screen = 'battle';
   winTimer = 0;
@@ -132,6 +139,13 @@ function startBattle(placements) {
   shownCount = '';
   setSpeed(1);
   setView(0, 46, 50, new THREE.Vector3(0, 0, 6));
+  intro = null;
+  if (field.mapId === 'volcano') {
+    // start low, looking up at the volcano, then swoop up to watch the battle
+    const to = { pos: camera.position.clone(), target: controls.target.clone() };
+    setView(0, 14, 78, new THREE.Vector3(0, 26, -120));
+    intro = { from: { pos: camera.position.clone(), target: controls.target.clone() }, to };
+  }
   show('setupUI', false); show('battleUI', true); show('winUI', false); show('meetUI', false); show('voteUI', false);
   $('meetBtn').hidden = true;
   $('shopBtn').hidden = true;
@@ -146,10 +160,32 @@ function goMeet() {
   showTier(Math.min(meet.tier, TIERS.length - 1));
 }
 
+/** A clear spot on this battlefield for "Meet the fighters": not in a castle, the river or lava. */
+function meetSpot() {
+  const rules = mapById(field.mapId).rules;
+  const clear = (ox, oz) => {
+    for (let x = -18; x <= 18; x += 1.5) {
+      for (let z = -5; z <= 5; z += 2.5) {
+        const px = ox + x, pz = oz + z;
+        if (inBox(rules, px, pz, 3) || lavaNear(rules, px, pz, 1.5) || (rules.river && Math.abs(px) < rules.river.half + 2)) return false;
+      }
+    }
+    return true;
+  };
+  for (const [x, z] of [[0, 0], [0, 17], [24, 0], [0, -14], [24, 16], [-24, 0], [24, -16], [0, 28]]) if (clear(x, z)) return { x, z };
+  return { x: 0, z: 0 };
+}
+
 function showTier(i) {
+  meet.origin = meetSpot();
   const v = meet.enter(i);
+  const o = meet.origin;
   markMove('idle');
   setView(0, v.y, v.z, new THREE.Vector3(0, v.targetY, v.targetZ));
+  // move the whole view over to where the fighters stand
+  camera.position.x += o.x; camera.position.z += o.z;
+  controls.target.x += o.x; controls.target.z += o.z;
+  controls.update();
   document.querySelectorAll('#tiers button').forEach((b) => b.classList.toggle('on', +b.dataset.tier === i));
 }
 
@@ -269,6 +305,61 @@ function markTools() {
   });
 }
 
+// ---- picking the battlefield --------------------------------------------------
+function markMap() {
+  const m = mapById(field.mapId);
+  $('mapBtn').innerHTML = `<span class="mi">${m.icon}</span> ${escapeHtml(m.label)}`;
+}
+
+function openMaps() {
+  if (screen !== 'setup') return;
+  setup.hidePreview();
+  const list = $('mapList');
+  list.innerHTML = '';
+  for (const m of MAPS) {
+    const b = document.createElement('button');
+    b.className = `mapcard ${m.id}` + (m.id === field.mapId ? ' on' : '');
+    b.innerHTML = `<span class="mapicon">${m.icon}</span><b>${escapeHtml(m.label)}</b><small>${escapeHtml(m.twist)}</small>`;
+    b.addEventListener('click', () => pickMap(m.id));
+    list.appendChild(b);
+  }
+  show('mapUI', true);
+}
+
+function pickMap(id) {
+  show('mapUI', false);
+  if (id === field.mapId) return;
+  sound.play('pop');
+  try { localStorage.setItem(MAP_KEY, id); } catch { /* private browsing */ }
+  show('building', true);
+  // let the "building" note show before the work starts
+  setTimeout(() => { useMap(id); show('building', false); }, 30);
+}
+
+let toastTimer = 0;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
+
+/** Builds the battlefield and puts the armies on it. */
+function useMap(id) {
+  setTreeStyle(mapById(id).look);
+  field.setMap(id);
+  const gone = setup.setMap();
+  markMap();
+  const parts = [];
+  if (gone.groups) parts.push(gone.groups === 1 ? 'a group' : `${gone.groups} groups`);
+  if (gone.trees) parts.push(gone.trees === 1 ? 'a tree' : `${gone.trees} trees`);
+  if (parts.length) {
+    const what = parts.join(' and ');
+    toast(`${what[0].toUpperCase() + what.slice(1)} ${gone.groups + gone.trees === 1 ? 'was' : 'were'} in the way, so ${gone.groups + gone.trees === 1 ? 'it' : 'they'} came off the field.`);
+  }
+}
+
 function showPoints() {
   $('pointsVal').textContent = store.points;
 }
@@ -284,7 +375,7 @@ function savedCustom(def, editing) {
   store.saveCustom(def);
   if (editing) setup.removeKind(def.id);   // the old look is gone: take those groups off the field
   registerCustom(lib, def);
-  Object.assign(portraits, makePortraits(renderer, lib, scene.environment, [def.id]));
+  Object.assign(portraits, makePortraits(renderer, lib, field.studioEnv, [def.id]));
   renderer.render(scene, camera);
   buildTierButtons();
   buildKindButtons();
@@ -316,6 +407,9 @@ $('treeBtn').addEventListener('click', () => { setup.planting = !setup.planting;
 $('undoBtn').addEventListener('click', () => setup.undo());
 $('clearBtn').addEventListener('click', () => setup.clear());
 $('randomBtn').addEventListener('click', () => setup.randomArmies());
+$('mapBtn').addEventListener('click', openMaps);
+$('mapClose').addEventListener('click', () => show('mapUI', false));
+$('mapUI').addEventListener('click', (e) => { if (e.target === $('mapUI')) show('mapUI', false); });
 $('fightBtn').addEventListener('click', () => { if (!$('fightBtn').disabled) askVote(setup.placements()); });
 document.querySelectorAll('#voteUI [data-vote]').forEach((b) => b.addEventListener('click', () => voted(b.dataset.vote)));
 $('voteSkip').addEventListener('click', () => voted(null));
@@ -350,6 +444,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (maker && maker.isOpen) { maker.close(); return; }
     if (shop && shop.isOpen) { shop.close(); return; }
+    if (!$('mapUI').hidden) { show('mapUI', false); return; }
   }
   if (e.target.closest && e.target.closest('input')) return;
   if (screen !== 'battle') return;
@@ -390,6 +485,14 @@ function frame(rawDt) {
       el.classList.add('pop');
       sound.play(text === 'Fight!' ? 'horn' : 'beep');
       if (text === 'Fight!') setTimeout(() => { if ($('countdown').textContent === 'Fight!') show('countdown', false); }, 900);
+    }
+    if (intro) {
+      const k = Math.min(1, Math.max(0, (2.6 - countdown) / 2.4));
+      const e = k * k * (3 - 2 * k);
+      camera.position.lerpVectors(intro.from.pos, intro.to.pos, e);
+      controls.target.lerpVectors(intro.from.target, intro.to.target, e);
+      controls.update();
+      if (k >= 1) intro = null;
     }
     view.update(0);   // the battle hasn't started: keep everyone in place, just breathing
     for (const f of view.fighters.values()) f.update(dt);
@@ -435,13 +538,15 @@ loading
     for (const def of store.custom) {
       try { registerCustom(lib, def); } catch (err) { console.warn('could not make', def, err); }
     }
-    portraits = makePortraits(renderer, lib, scene.environment, [...KIND_ORDER, ...store.custom.map((c) => c.id).filter((k) => KINDS[k])]);
+    portraits = makePortraits(renderer, lib, field.studioEnv, [...KIND_ORDER, ...store.custom.map((c) => c.id).filter((k) => KINDS[k])]);
     setup = new Setup({ scene, camera, canvas, lib, controls, tip: $('cursorTip'), onChange: updateSetupCounts });
     setup.allowed = ownedKinds;
     // when trees appear, fall or go, the shadows are drawn again (on Low graphics they're only drawn on changes)
     treeHooks.changed = () => { renderer.shadowMap.needsUpdate = true; };
     view = new BattleView(scene, lib);
     view.camera = camera;
+    view.onCannon = (i, angle) => field.aimCannon(i, angle);
+    markMap();
     view.sound = sound;
     setup.sound = sound;
     const markSound = () => { $('soundBtn').textContent = sound.on ? 'Sound: on' : 'Sound: off'; };
@@ -459,7 +564,7 @@ loading
       onEdit: (id) => { shop.close(); maker.open(store.custom.find((c) => c.id === id)); },
       onDelete: deleteCustom,
     } });
-    maker = new Maker({ lib, renderer, environment: scene.environment, portraits, sound, hooks: {
+    maker = new Maker({ lib, renderer, environment: field.studioEnv, portraits, sound, hooks: {
       onSave: savedCustom,
       redraw: () => renderer.render(scene, camera),
     } });
@@ -475,7 +580,7 @@ loading
     await new Promise((r) => setTimeout(r, wait));
     $('hud').hidden = false;
     $('loading').classList.add('gone');
-    window.__war = { frame, meet: () => meet, showTier, KINDS, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, store, shop, maker, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed, askVote, voted, buildKindButtons };
+    window.__war = { frame, meet: () => meet, showTier, KINDS, scene, camera, controls, lib, renderer, setup, quality, sound, confetti, store, shop, maker, get view() { return view; }, get battle() { return battle; }, startBattle, goSetup, setSpeed, askVote, voted, buildKindButtons, field, useMap, openMaps };
     requestAnimationFrame(tick);
   })
   .catch(loadFailed);

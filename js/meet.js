@@ -1,10 +1,10 @@
 // "Meet the fighters": one tier of Isaac's tier list at a time, each kind on both teams,
 // with buttons to try their moves and powers.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=8';
-import { Fighter, KINDS, TIERS } from './fighters.js?v=8';
-import { STATS } from './sim.js?v=8';
-import { BattleView } from './battle-view.js?v=8';
+import { heightAt } from './battlefield.js?v=9';
+import { Fighter, KINDS, TIERS } from './fighters.js?v=9';
+import { STATS } from './sim.js?v=9';
+import { BattleView } from './battle-view.js?v=9';
 
 const SHOT_SPEED = { arrow: 28, bullet: 70, shell: 30, fireball: 20, bomb: 14 };
 const SWING_SOUND = {
@@ -27,6 +27,7 @@ export class Meet {
     this.tier = 0;
     this.nextId = 1;
     this._sound = null;
+    this.origin = { x: 0, z: 0 };   // where on the battlefield the fighters stand (clear of castles, rivers and lava)
   }
 
   set sound(s) { this._sound = s; this.fx.sound = s; }
@@ -52,8 +53,9 @@ export class Meet {
     let x = -total / 2;
     kinds.forEach((kind, i) => {
       const cx = x + widths[i] / 2;
-      const r = this.spawn(kind, 'red', cx - gaps[i], 0, Math.PI / 2);
-      const b = this.spawn(kind, 'blue', cx + gaps[i], 0, -Math.PI / 2);
+      const o = this.origin;
+      const r = this.spawn(kind, 'red', o.x + cx - gaps[i], o.z, Math.PI / 2);
+      const b = this.spawn(kind, 'blue', o.x + cx + gaps[i], o.z, -Math.PI / 2);
       r.foe = b; b.foe = r;
       x += widths[i] + 1.5;
     });

@@ -1,11 +1,11 @@
 // Shows a battle: one 3D fighter for each fighter in the rules, playing the right animation
 // for what the rules say is happening, plus arrows, bullets, fire, lightning, ice, sparks and health bars.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=8';
-import { Fighter, KINDS, TEAMS } from './fighters.js?v=8';
-import { Arrows, Sparks, HealthBars, RingField, Dust, Shots, Flames, GroundRings, Bolts, makeIceBlock } from './effects.js?v=8';
-import { MAX_PER_TEAM, POWERS, TREE } from './sim.js?v=8';
-import { TreeView } from './trees.js?v=8';
+import { heightAt } from './battlefield.js?v=9';
+import { Fighter, KINDS, TEAMS } from './fighters.js?v=9';
+import { Arrows, Sparks, HealthBars, RingField, Dust, Shots, Flames, GroundRings, Bolts, Warnings, makeIceBlock } from './effects.js?v=9';
+import { MAX_PER_TEAM, POWERS, TREE } from './sim.js?v=9';
+import { TreeView } from './trees.js?v=9';
 
 const BAR_COLORS = { red: new THREE.Color('#ff5a4a'), blue: new THREE.Color('#4a95ff') };
 const RING_COLORS = { red: new THREE.Color(TEAMS.red.ring), blue: new THREE.Color(TEAMS.blue.ring) };
@@ -32,6 +32,9 @@ export class BattleView {
     this.rings = new RingField(scene, POOL);
     this.starRings = new RingField(scene, POOL);
     this.dust = new Dust(scene);
+    this.warnings = new Warnings(scene);
+    this.rockShots = [];   // rocks on their way from the volcano: { drawn, end }
+    this.onCannon = null;  // set by the game: turns a castle's cannon to face where it fires
     this.sound = null;   // set by the game: plays the sound effects
     this.ringList = [];
     this.starList = [];
@@ -72,7 +75,8 @@ export class BattleView {
     for (const f of this.fighters.values()) this.removeFighter(f);
     this.fighters.clear();
     this.shotOf.clear();
-    for (const fx of [this.arrows, this.shots, this.sparks, this.flames, this.bolts, this.groundRings, this.dust]) fx.clear();
+    for (const fx of [this.arrows, this.shots, this.sparks, this.flames, this.bolts, this.groundRings, this.dust, this.warnings]) fx.clear();
+    this.rockShots = [];
     this.bars.hide();
     this.rings.hide();
     this.starRings.hide();
@@ -133,7 +137,12 @@ export class BattleView {
     this.bars.set(bars);
     this.rings.set(rings);
     this.starRings.set(stars);
-    for (const fx of [this.arrows, this.shots, this.sparks, this.flames, this.bolts, this.groundRings, this.dust]) fx.update(dt);
+    for (const fx of [this.arrows, this.shots, this.sparks, this.flames, this.bolts, this.groundRings, this.dust, this.warnings]) fx.update(dt);
+    for (let i = this.rockShots.length - 1; i >= 0; i--) {
+      if (now < this.rockShots[i].end) continue;
+      this.shots.finish(this.rockShots[i].drawn);
+      this.rockShots.splice(i, 1);
+    }
     this.treeView.update(dt);
   }
 
@@ -202,7 +211,12 @@ export class BattleView {
         if (e.how === 'melee') this.sfx(HIT_SOUND[by] || 'thud', e.unit, 0.8);
         else if (e.how === 'coconut') this.sfx('bonk', e.unit, 0.9);
         else if (e.how === 'arrow' || e.how === 'bullet') this.sfx('thud', e.unit, 0.5);
-        this.sparks.burst(this.chest(f), e.how === 'fire' ? '#ffb04a' : e.unit.kind === 'skeleton' ? '#fff8e0' : '#ffe9a8', 0.9 * this.bulk(f));
+        else if (e.how === 'lava') this.sfx('sizzle', e.unit, 0.8);
+        if (e.how === 'lava') {
+          // hot feet: orange sparks fly up from the ground
+          const g = f.group.position;
+          this.sparks.burst(new THREE.Vector3(g.x, g.y + 0.3, g.z), '#ff8a2a', 0.8 * this.bulk(f), 0.3);
+        } else this.sparks.burst(this.chest(f), e.how === 'fire' || e.how === 'rock' ? '#ffb04a' : e.unit.kind === 'skeleton' ? '#fff8e0' : '#ffe9a8', 0.9 * this.bulk(f));
         if (now >= f.busyUntil && f.info.hit) this.act(f, f.info.hit, 0.45, now, 0.08);
         break;
       }
@@ -364,6 +378,16 @@ export class BattleView {
         break;
       }
       case 'treeGone': this.treeView.gone(e.tree.id); break;
+      case 'rock': {
+        // the volcano throws a glowing rock: a ring on the ground shows where it will land
+        const v = this.battle.map.volcano;
+        const y = heightAt(e.x, e.z);
+        this.warnings.start(e.x, y, e.z, e.radius, e.time);
+        this.sound && this.sound.play('rumble', null, 0.7);
+        const drawn = this.shots.launch('lavarock', new THREE.Vector3(v.x, v.y, v.z), new THREE.Vector3(e.x, y + 0.6, e.z), e.time, null);
+        this.rockShots.push({ drawn, end: now + e.time });
+        break;
+      }
       case 'end':
         break;
     }
@@ -372,6 +396,18 @@ export class BattleView {
   /** Something thrown or shot: an arrow, bullet, cannon shell, fireball, bomb or lightning. */
   launch(a) {
     const shooter = this.fighters.get(a.shooter.id);
+    if (!shooter) {
+      // a castle's cannon on the wall
+      const c = a.shooter;
+      const ground = heightAt(a.toX, a.toZ);
+      const start = new THREE.Vector3(c.x + Math.sin(c.facing) * 1.2, heightAt(c.x, c.z) + c.y, c.z + Math.cos(c.facing) * 1.2);
+      this.onCannon && this.onCannon(c.cannon, c.facing);
+      this.sfx('cannon', c, 1.2);
+      this.sparks.burst(start, '#ffc04a', 2.4, 0.25);
+      this.dust.puff(start.x, start.y - 0.5, start.z, 2.2, 0.9, 3, '#9a948a');
+      this.shotOf.set(a, this.shots.launch(a.type, start, new THREE.Vector3(a.toX, ground + 0.3, a.toZ), a.duration, () => a.t));
+      return;
+    }
     const target = this.fighters.get(a.target.id);
     const ground = heightAt(a.toX, a.toZ);
     const chestY = target ? ground + target.lift + (target.top - target.fly) * 0.5 : ground + 1.15;
@@ -423,7 +459,11 @@ export class BattleView {
       this.sparks.burst(at, '#fff6c0', r * 2.2, 0.35);
       this.groundRings.start(e.x, y, e.z, r * 1.3, '#fff0a0', 0.4);
       this.dust.puff(e.x, y, e.z, r, 0.6, 2, '#d8d0c0');
-    } else if (e.how === 'fireball') {
+    } else if (e.how === 'fireball' || e.how === 'rock') {
+      if (e.how === 'rock') {
+        this.sfx('boom', e, 1.2);
+        this.dust.puff(e.x, y, e.z, r * 1.4, 1.2, 5, '#5a4a44');
+      }
       this.sfx('fire', e, 0.8);
       this.sparks.burst(at, '#ff9a3a', r * 2, 0.35);
       this.groundRings.start(e.x, y, e.z, r * 1.2, '#ff7a1a', 0.45);

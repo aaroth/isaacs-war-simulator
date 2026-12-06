@@ -1,3 +1,5 @@
+import { inRiver, onBridge, onIce, lavaNear, inBox } from './maps.js?v=9';
+
 // The battle rules. No drawing here: this file only moves fighters, swings weapons, flies
 // arrows, bullets, cannon balls and fireballs, and keeps score. The view (battle-view.js)
 // reads what happens and animates it.
@@ -83,6 +85,7 @@ const CELL = 4;              // size of the grid used to find neighbours quickly
 const SHOT_SPEED = { arrow: 24, bullet: 70, shell: 30, fireball: 20, bomb: 14, lightning: 200, coconut: 15 };
 
 const R = (s) => s.radius || 0.5;
+const LAVA_HURT = 11;        // what standing on lava does, twice a second
 
 /** Small, seedable random numbers, so a battle can be replayed the same way if needed. */
 export function makeRandom(seed) {
@@ -99,9 +102,20 @@ export function makeRandom(seed) {
 export class Battle {
   /**
    * placements: [{ kind, team, x, z, stars }], and trees: [{ kind: 'tree', x, z, turn }]
+   * map: the battlefield's rules (maps.js): castles, river, snow, ice, lava, volcano
    */
-  constructor(placements, seed = Date.now()) {
+  constructor(placements, seed = Date.now(), map = null) {
     this.random = makeRandom(seed);
+    this.map = map || {};
+    // lava, rocks from the volcano and a neutral castle's cannon belong to nobody
+    this.nature = { id: -1, kind: 'nature', team: 'nature', x: 0, z: 0, facing: 0, stats: {}, power: 1, alive: false };
+    this.cannons = (this.map.cannons || []).map((c, i) => ({
+      id: -10 - i, kind: 'cannon', cannon: i, team: c.team || 'nature', x: c.x, z: c.z, y: c.y, facing: 0, alive: false,
+      stats: { shot: 'shell', shotSpeed: 28, damage: c.damage }, power: 1,
+      reach: c.reach, every: c.every, splash: c.splash, t: 1.5 + c.every * 0.5 * (i % 2 ? 1 : 0.7),
+    }));
+    this.volcanoT = this.map.volcano ? 4 : 0;
+    this.rocks = [];
     this.units = [];
     this.trees = [];
     this.shots = [];
@@ -146,6 +160,7 @@ export class Battle {
       climb: null,             // a monkey's tree: { tree, perch, phase: 'go' | 'up' | 'sit' | 'down', t }
       climbReady: s.climb ? 1 + this.random() * 2 : 0,
       coconutT: 0, teaseT: 0, boredT: 0,
+      lavaT: 0, slideX: 0, slideZ: 0, avoidSide: 0,
     };
     this.units.push(u);
     return u;
@@ -175,6 +190,7 @@ export class Battle {
 
   step(dt) {
     this.time += dt;
+    if (!this.winner) this.places(dt);
     const units = this.units;
     const grid = new Map();
     const key = (cx, cz) => cx * 100003 + cz;
@@ -295,11 +311,17 @@ export class Battle {
         }
       } else {
         u.state = 'move';
-        u.facing = turnTowards(u.facing, want, 6 * dt);
-        const step = Math.min(s.speed * dt, dist - reach * 0.8);
-        const go = s.fly ? u.facing : this.aroundTrees(u, u.facing, dist);
+        // across a river, the bridge may be the quicker way
+        const route = !s.fly && this.map.river ? this.riverRoute(u, t) : null;
+        u.facing = turnTowards(u.facing, route === null ? want : route, 6 * dt);
+        const speed = this.speedOf(u);
+        const step = Math.min(speed * dt, dist - reach * 0.8);
+        const go = s.fly ? u.facing : this.avoid(u, u.facing, dist);
         u.x = clamp(u.x + Math.sin(go) * step, -EDGE.x, EDGE.x);
         u.z = clamp(u.z + Math.cos(go) * step, -EDGE.z, EDGE.z);
+        // on ice, fighters keep sliding a little when they stop
+        if (this.map.ice && !s.fly && onIce(this.map, u.x, u.z)) { u.slideX = Math.sin(go) * speed; u.slideZ = Math.cos(go) * speed; }
+        else u.slideX = u.slideZ = 0;
       }
     }
 
@@ -355,6 +377,48 @@ export class Battle {
           const side = Math.sign(nx * Math.cos(u.facing) - nz * Math.sin(u.facing)) || (u.id % 2 ? 1 : -1);
           u.x = clamp(tr.x + nx * min - nz * side * 0.05, -EDGE.x, EDGE.x);
           u.z = clamp(tr.z + nz * min + nx * side * 0.05, -EDGE.z, EDGE.z);
+        }
+      }
+    }
+
+    // the ground itself: castle walls, slippery ice and lava
+    const m = this.map;
+    if (m.boxes || m.ice || m.lava) {
+      for (const u of units) {
+        if (!u.alive || u.stats.fly || upTree(u)) continue;
+        const r = R(u.stats);
+        const b = m.boxes && inBox(m, u.x, u.z, r);
+        if (b) {
+          // out of the castle, by the shortest way
+          const dl = u.x - (b.x0 - r), dr = b.x1 + r - u.x, dn = u.z - (b.z0 - r), df = b.z1 + r - u.z;
+          const mn = Math.min(dl, dr, dn, df);
+          if (mn === dl) u.x = b.x0 - r; else if (mn === dr) u.x = b.x1 + r; else if (mn === dn) u.z = b.z0 - r; else u.z = b.z1 + r;
+        }
+        if ((u.slideX || u.slideZ) && u.state !== 'move') {
+          if (onIce(m, u.x, u.z)) {
+            u.x = clamp(u.x + u.slideX * dt, -EDGE.x, EDGE.x);
+            u.z = clamp(u.z + u.slideZ * dt, -EDGE.z, EDGE.z);
+            const k = Math.max(0, 1 - 2.2 * dt);
+            u.slideX *= k; u.slideZ *= k;
+            if (Math.abs(u.slideX) + Math.abs(u.slideZ) < 0.15) u.slideX = u.slideZ = 0;
+          } else u.slideX = u.slideZ = 0;
+        }
+        if (m.lava) {
+          const hot = lavaNear(m, u.x, u.z, r * 0.4);
+          if (!hot) { u.lavaT = 0; continue; }
+          if ((u.lavaT -= dt) <= 0) {
+            u.lavaT = 0.5;
+            this.damage(u, this.nature, LAVA_HURT, 'lava');
+          }
+          // hop off it, sideways
+          if (u.alive && u.state !== 'move') {
+            const sg = hot.seg, vx = sg.bx - sg.ax, vz = sg.bz - sg.az;
+            const tt = Math.max(0, Math.min(1, ((u.x - sg.ax) * vx + (u.z - sg.az) * vz) / (vx * vx + vz * vz)));
+            const px = u.x - (sg.ax + vx * tt), pz = u.z - (sg.az + vz * tt);
+            const d = Math.hypot(px, pz) || 1;
+            u.x += (d > 0.01 ? px / d : -vz / Math.hypot(vx, vz)) * 2.5 * dt;
+            u.z += (d > 0.01 ? pz / d : vx / Math.hypot(vx, vz)) * 2.5 * dt;
+          }
         }
       }
     }
@@ -515,7 +579,7 @@ export class Battle {
       if (!tr.alive) continue;
       const d = Math.hypot(tr.x - x, tr.z - z);
       if (d > radius + 0.9) continue;
-      if (how === 'fireball') this.igniteTree(tr);
+      if (how === 'fireball' || how === 'rock') this.igniteTree(tr);
       else this.hurtTree(tr, d < radius * 0.6 + 0.9 ? damage : damage * SPLASH_SHARE, x, z);
     }
     this.emit({ type: 'blast', x, z, radius, how });
@@ -579,7 +643,7 @@ export class Battle {
         u.state = 'move';
         const want = Math.atan2(p.x - u.x, p.z - u.z);
         u.facing = turnTowards(u.facing, want, 10 * dt);
-        const step = Math.min(u.stats.speed * dt, d);
+        const step = Math.min(this.speedOf(u) * dt, d);
         u.x += Math.sin(want) * step;
         u.z += Math.cos(want) * step;
         return true;
@@ -653,6 +717,100 @@ export class Battle {
     u.climb = null;
     u.climbReady = this.time + POWERS.climbWait;
     if (u.state === 'climb' || u.state === 'tree') u.state = 'idle';
+  }
+
+  /** How fast u moves here: snow slows fighters on foot, and wading is slow. */
+  speedOf(u) {
+    const s = u.stats;
+    if (s.fly) return s.speed;
+    let v = s.speed * (this.map.speed || 1);
+    if (this.map.river && inRiver(this.map, u.x, u.z)) v *= this.map.river.slow;
+    return v;
+  }
+
+  /** Across the river, the way to walk if the bridge is quicker than wading (null: straight at them). */
+  riverRoute(u, t) {
+    const rv = this.map.river, b = this.map.bridge;
+    if (!b || inRiver(this.map, u.x, u.z) || Math.abs(t.x) < rv.half) return null;
+    const side = Math.sign(u.x) || 1, tside = Math.sign(t.x) || 1;
+    if (onBridge(this.map, u.x, u.z)) {
+      // on the bridge: off the far end, not over the side
+      if (side !== tside || Math.abs(u.x) < rv.half + 0.6) {
+        const ex = tside * (rv.half + 1.2), ez = clamp(t.z, b.z0 + 0.9, b.z1 - 0.9);
+        return Math.atan2(ex - u.x, ez - u.z);
+      }
+      return null;
+    }
+    if (side === tside) return null;
+    const bz = clamp(u.z, b.z0 + 0.9, b.z1 - 0.9), tz = clamp(t.z, b.z0 + 0.9, b.z1 - 0.9);
+    const ex = side * (rv.half + 1.0), xx = -side * (rv.half + 1.0);
+    const straight = Math.hypot(t.x - u.x, t.z - u.z);
+    const wade = straight + 2 * rv.half * (1 / rv.slow - 1);
+    const viaBridge = Math.hypot(ex - u.x, bz - u.z) + Math.hypot(xx - ex, tz - bz) + Math.hypot(t.x - xx, t.z - tz);
+    if (viaBridge >= wade) return null;
+    return Math.atan2(ex - u.x, bz - u.z);
+  }
+
+  /** Which way to walk on foot: round trees, castle walls and lava cracks in the way. */
+  avoid(u, facing, dist) {
+    const go = this.aroundTrees(u, facing, dist);
+    const m = this.map;
+    if (!m.boxes && !m.lava) return go;
+    const look = Math.min(3.2, dist);
+    if (look < 0.8) return go;
+    const pad = R(u.stats) + 0.3;
+    const dodgeLava = m.lava && dist > 3 && !lavaNear(m, u.x, u.z, R(u.stats) * 0.4);
+    const blocked = (a) => {
+      for (const k of [0.45, 1]) {
+        const x = u.x + Math.sin(a) * look * k, z = u.z + Math.cos(a) * look * k;
+        if (m.boxes && inBox(m, x, z, pad)) return true;
+        if (dodgeLava && lavaNear(m, x, z, R(u.stats) * 0.5)) return true;
+      }
+      return false;
+    };
+    if (!blocked(go)) { u.avoidSide = 0; return go; }
+    const pref = u.avoidSide || (u.id % 2 ? 1 : -1);
+    for (const d of [0.5, 0.9, 1.3, 1.7, 2.2]) {
+      for (const sg of [pref, -pref]) {
+        if (!blocked(go + sg * d)) { u.avoidSide = sg; return go + sg * d; }
+      }
+    }
+    return go;
+  }
+
+  /** The battlefield's own surprises: castle cannons and the volcano's rocks. */
+  places(dt) {
+    for (const c of this.cannons) {
+      if ((c.t -= dt) > 0) continue;
+      let best = null, bestD = c.reach * c.reach;
+      for (const o of this.units) {
+        if (!o.alive || o.team === c.team) continue;
+        const d = (o.x - c.x) ** 2 + (o.z - c.z) ** 2;
+        if (d < bestD) { bestD = d; best = o; }
+      }
+      if (!best) { c.t = 0.4; continue; }
+      c.t = c.every * (0.85 + 0.3 * this.random());
+      c.facing = Math.atan2(best.x - c.x, best.z - c.z);
+      this.fire(c, best, 'shell', c.stats.damage, c.splash);
+    }
+    const v = this.map.volcano;
+    if (v && (this.volcanoT -= dt) <= 0) {
+      this.volcanoT = v.every * (0.7 + 0.6 * this.random());
+      // it lands near someone (anyone), so it matters
+      const alive = this.units.filter((o) => o.alive);
+      const who = alive.length ? alive[Math.floor(this.random() * alive.length)] : null;
+      const x = clamp((who ? who.x : 0) + (this.random() - 0.5) * 6, -55, 55);
+      const z = clamp((who ? who.z : 0) + (this.random() - 0.5) * 6, -36, 36);
+      const rock = { x, z, t: 0, time: 2.4 };
+      this.rocks.push(rock);
+      this.emit({ type: 'rock', x, z, time: rock.time, radius: v.radius });
+    }
+    for (let i = this.rocks.length - 1; i >= 0; i--) {
+      const r = this.rocks[i];
+      if ((r.t += dt) < r.time) continue;
+      this.rocks.splice(i, 1);
+      this.blast(this.nature, r.x, r.z, v.radius, v.damage, 'rock');
+    }
   }
 
   /** Which way to walk to get past any tree in the way (fighters on foot). */

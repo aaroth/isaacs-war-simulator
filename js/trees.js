@@ -3,19 +3,30 @@
 // Either way they end in a cartoon poof and a stump.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt } from './battlefield.js?v=8';
-import { TREE } from './sim.js?v=8';
+import { heightAt } from './battlefield.js?v=9';
+import { TREE } from './sim.js?v=9';
 
 // called when trees appear, move or go away, so the shadow picture can be redrawn
 export const treeHooks = { changed: () => {} };
 
-let shared = null;
+const sharedBy = {};        // the tree's shapes for each style: 'meadow' or 'snow'
+let style = 'meadow';
+let common = null;          // what every style shares: the material, the stump and the see-through look
 
-function paint(g, hex) {
+/** Trees planted from now on look right for this battlefield (snow on the leaves in the mountains). */
+export function setTreeStyle(look) { style = look === 'snow' ? 'snow' : 'meadow'; }
+
+function paint(g, hex, snowAbove = null) {
   g = g.index ? g.toNonIndexed() : g;
-  const c = new THREE.Color(hex), n = g.attributes.position.count;
+  const c = new THREE.Color(hex), white = new THREE.Color('#f2f6fa'), k = new THREE.Color();
+  const pos = g.attributes.position, n = pos.count;
   const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+  for (let i = 0; i < n; i++) {
+    // snow sits on the top of the leaves
+    const snow = snowAbove ? Math.min(1, Math.max(0, (pos.getY(i) - snowAbove[0]) / snowAbove[1])) : 0;
+    k.copy(c).lerp(white, snow * 0.95);
+    arr.set([k.r, k.g, k.b], i * 3);
+  }
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   g.deleteAttribute('uv');
   return g;
@@ -43,18 +54,21 @@ function branch(a) {
 }
 
 function makeShared() {
+  const snowy = style === 'snow';
+  // leaves: snow from a little above the middle of each lump
+  const leaves = (r, sy, y) => (snowy ? [y + r * sy * 0.15, r * sy * 0.5] : null);
   const parts = [];
   parts.push(paint(new THREE.CylinderGeometry(0.36, 0.56, 5.6, 7).translate(0, 2.8, 0), '#6b4a2f'));
   for (let i = 0; i < TREE.perches; i++) {
     const a = (i * Math.PI * 2) / TREE.perches;
     parts.push(paint(branch(a), '#6b4a2f'));
     // a tuft of leaves at the end of each branch
-    parts.push(paint(blob(0.42, 1, 0.8, 1, Math.sin(a) * (TREE.perchR + 0.55), TREE.perchY + 0.05, Math.cos(a) * (TREE.perchR + 0.55), i), '#4f9440'));
+    parts.push(paint(blob(0.42, 1, 0.8, 1, Math.sin(a) * (TREE.perchR + 0.55), TREE.perchY + 0.05, Math.cos(a) * (TREE.perchR + 0.55), i), '#4f9440', leaves(0.42, 0.8, TREE.perchY + 0.05)));
   }
   // the leaves: a big round top and two smaller lumps, kept above the branches so monkeys show
-  parts.push(paint(blob(1, 2.5, 1.85, 2.5, 0, 6.3, 0, 1), '#3f7f36'));
-  parts.push(paint(blob(1, 1.55, 1.35, 1.55, 0.95, 7.55, -0.55, 2), '#4a8f3d'));
-  parts.push(paint(blob(1, 1.45, 1.2, 1.45, -0.9, 7.25, 0.85, 3), '#367030'));
+  parts.push(paint(blob(1, 2.5, 1.85, 2.5, 0, 6.3, 0, 1), '#3f7f36', leaves(1, 1.85, 6.3)));
+  parts.push(paint(blob(1, 1.55, 1.35, 1.55, 0.95, 7.55, -0.55, 2), '#4a8f3d', leaves(1, 1.35, 7.55)));
+  parts.push(paint(blob(1, 1.45, 1.2, 1.45, -0.9, 7.25, 0.85, 3), '#367030', leaves(1, 1.2, 7.25)));
   // coconuts hanging under the leaves
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) * (Math.PI * 2) / 4 + 0.6;
@@ -62,14 +76,19 @@ function makeShared() {
   }
   const geo = mergeGeometries(parts);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
-  const stumpGeo = paint(new THREE.CylinderGeometry(0.42, 0.6, 0.55, 7).translate(0, 0.2, 0), '#6b4a2f');
-  stumpGeo.computeVertexNormals();
-  const ghost = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false });
-  return { geo, mat, stumpGeo, ghost };
+  if (!common) {
+    const stumpGeo = paint(new THREE.CylinderGeometry(0.42, 0.6, 0.55, 7).translate(0, 0.2, 0), '#6b4a2f');
+    stumpGeo.computeVertexNormals();
+    common = {
+      mat: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }),
+      stumpGeo,
+      ghost: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false }),
+    };
+  }
+  return { geo, ...common };
 }
 
-function getShared() { return shared || (shared = makeShared()); }
+function getShared() { return sharedBy[style] || (sharedBy[style] = makeShared()); }
 
 /** One tree mesh (stands on its own origin, branches turned by `turn`). */
 export function makeTreeMesh(turn = 0, material = null) {

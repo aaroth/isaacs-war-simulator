@@ -1,6 +1,6 @@
 // The shop: every kind of fighter by Isaac's tier list, with what it costs, a Buy button,
 // and ★★ / ★★★ upgrades for the ones he already has.
-import { KINDS, TIERS } from './fighters.js?v=8';
+import { KINDS, TIERS } from './fighters.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 

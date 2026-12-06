@@ -330,4 +330,15 @@ const SOUNDS = {
     // a cheeky monkey
     for (const [dt, f] of [[0, 520], [0.16, 700], [0.32, 520]]) s.tone(o, t + dt, { type: 'triangle', from: f, to: f * 1.4, dur: 0.13, vol: 0.12 });
   }, { max: 1 }),
+
+  rumble: Object.assign((s, o, t) => {
+    // the volcano throws a rock: a deep, far-off rumble
+    s.tone(o, t, { from: 55, to: 38, dur: 1.4, vol: 0.45, attack: 0.25 });
+    s.noise(o, t, { dur: 1.3, vol: 0.3, type: 'lowpass', from: 260, to: 90, attack: 0.2 });
+  }, { max: 1 }),
+
+  sizzle: Object.assign((s, o, t) => {
+    // hot feet on the lava
+    s.noise(o, t, { dur: 0.3, vol: 0.16, type: 'highpass', from: 3500, to: 5000, attack: 0.02 });
+  }, { max: 2 }),
 };

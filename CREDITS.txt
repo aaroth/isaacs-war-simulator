@@ -19,7 +19,9 @@ Attack dog, gorilla, monkey, dinosaur, dragon, ice giant, tank and the king's cr
 Letters
   Luckiest Guy by Astigmatic, from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)
 
-Everything else (the battlefield, the trees you plant and their coconuts, bow, gun, sceptre, halo, birds, phoenix,
+Everything else (the six battlefields: meadow, castle, bridge and river, two kingdoms with their villages,
+snowy mountains and ice, volcano with lava and smoke; the castle cannons and volcano rocks;
+the trees you plant and their coconuts, bow, gun, sceptre, halo, birds, phoenix,
 cutlass, pirate hat, spear, bombs,
 cannon shells, fireballs, fire, lightning, ice, team colours, upgrade stars, zombie and vampire looks) was made for this game.
 

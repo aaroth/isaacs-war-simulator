@@ -1,6 +1,6 @@
 // Things that fly and flash: arrows, hit sparks, and health bars over the fighters' heads.
 import * as THREE from 'three';
-import { heightAt } from './battlefield.js?v=8';
+import { heightAt } from './battlefield.js?v=9';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const GRAVITY = 14;
@@ -407,6 +407,11 @@ export class Shots {
         d.position.set(Math.cos(i * 2.1) * 0.08, 0.21, Math.sin(i * 2.1) * 0.08);
         g.add(d);
       }
+    } else if (type === 'lavarock') {
+      // a lumpy rock, glowing hot, from the volcano
+      g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 0), new THREE.MeshStandardMaterial({
+        color: '#3a2520', emissive: '#ff5a10', emissiveIntensity: 0.9, roughness: 0.9, flatShading: true })));
+      g.add(glowSprite(this.tex, '#ff6a1a', 3.2), glowSprite(this.tex, '#ffd070', 1.4));
     }
     return g;
   }
@@ -418,7 +423,7 @@ export class Shots {
     this.scene.add(mesh);
     const dist = start.distanceTo(end);
     const lift = type === 'bullet' ? 0 : type === 'bomb' ? 1.5 + dist * 0.28 : type === 'shell' ? dist * 0.1
-      : type === 'coconut' ? 0.5 + dist * 0.12 : dist * 0.05;
+      : type === 'coconut' ? 0.5 + dist * 0.12 : type === 'lavarock' ? 14 + dist * 0.12 : dist * 0.05;
     const s = { type, mesh, start: start.clone(), end: end.clone(), duration, progress, t: 0, lift, trail: 0 };
     this.place(s, 0);
     this.list.push(s);
@@ -431,6 +436,7 @@ export class Shots {
     if (s.type === 'bullet') s.mesh.lookAt(s.end);
     if (s.type === 'bomb') s.mesh.rotation.z = -t * 8;
     if (s.type === 'coconut') { s.mesh.rotation.x = t * 14; s.mesh.rotation.z = t * 9; }
+    if (s.type === 'lavarock') { s.mesh.rotation.x = t * 6; s.mesh.rotation.y = t * 4; }
   }
 
   finish(s) {
@@ -451,6 +457,11 @@ export class Shots {
       if (s.type === 'fireball' && this.flames && (s.trail -= dt) <= 0) {
         s.trail = 0.04;
         this.flames.emit(s.mesh.position, new THREE.Vector3(0, 0.6, 0), 0.35, 0.8);
+      }
+      // and rocks from the volcano a smoky, fiery tail
+      if (s.type === 'lavarock' && this.flames && (s.trail -= dt) <= 0) {
+        s.trail = 0.07;
+        this.flames.emit(s.mesh.position, new THREE.Vector3(0, 1, 0), 0.6, 2.4);
       }
       if (!s.progress && s.t >= 1) this.finish(s);
     }
@@ -555,6 +566,51 @@ export class GroundRings {
       if (k >= 1) { it.m.visible = false; continue; }
       it.m.scale.setScalar(it.radius * (0.15 + 0.85 * Math.sqrt(k)));
       it.m.material.opacity = 1 - k;
+    }
+  }
+}
+
+/** A glowing ring that pulses on the ground where something is about to land (the volcano's rocks). */
+export class Warnings {
+  constructor(scene, size = 8) {
+    this.items = [];
+    const ring = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2);
+    const disc = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
+    for (let i = 0; i < size; i++) {
+      const mat = () => new THREE.MeshBasicMaterial({ color: '#ff5a1a', transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+      const g = new THREE.Group();
+      const r = new THREE.Mesh(ring, mat()), d = new THREE.Mesh(disc, mat());
+      g.add(r, d);
+      g.visible = false;
+      g.renderOrder = 2;
+      scene.add(g);
+      this.items.push({ g, r, d, life: 0, max: 1 });
+    }
+    this.next = 0;
+  }
+
+  start(x, y, z, radius, time) {
+    const it = this.items[this.next];
+    this.next = (this.next + 1) % this.items.length;
+    it.g.position.set(x, y + 0.2, z);
+    it.g.scale.setScalar(radius);
+    it.g.visible = true;
+    it.life = 0;
+    it.max = time;
+  }
+
+  clear() { for (const it of this.items) it.g.visible = false; }
+
+  update(dt) {
+    for (const it of this.items) {
+      if (!it.g.visible) continue;
+      it.life += dt;
+      const k = it.life / it.max;
+      if (k >= 1) { it.g.visible = false; continue; }
+      // pulses faster as the rock gets closer
+      const pulse = 0.5 + 0.5 * Math.sin(it.life * (6 + k * 16));
+      it.r.material.opacity = 0.5 + 0.5 * pulse;
+      it.d.material.opacity = (0.12 + 0.2 * pulse) * (0.5 + k);
     }
   }
 }
